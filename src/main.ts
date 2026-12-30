@@ -3,6 +3,7 @@ import { scanOutfits, wardrobe, selection } from './wardrobe'
 import {
   mkdirSync,
   watch,
+  FSWatcher,
   copyFileSync,
   mkdtempSync,
   rmSync,
@@ -32,6 +33,7 @@ const config: Manifest = JSON.parse(
 const smoke = process.argv.includes('--smoke')
 const mac = process.platform === 'darwin'
 app.setName(config.character_cn)
+if (mac) app.commandLine.appendSwitch('use-mock-keychain')
 let win: BrowserWindow, tray: Tray, area: Area
 const personal = join(app.getPath('userData'), 'outfits')
 const roots = smoke
@@ -57,23 +59,40 @@ if (!smoke)
       if (typeof saved[key] === 'boolean') options[key] = saved[key]
   } catch {}
 let hit = false,
+  quitting = false,
   phase: 'focus' | 'break' | null = null,
   deadline = 0
+let tickInterval: NodeJS.Timeout | undefined
+let cursorInterval: NodeJS.Timeout | undefined
+let watchDebounce: NodeJS.Timeout | undefined
+const watchers: FSWatcher[] = []
+function alive() {
+  return (
+    !quitting &&
+    !!win &&
+    !win.isDestroyed() &&
+    !win.webContents.isDestroyed()
+  )
+}
+function trayAlive() {
+  return !quitting && !!tray && !tray.isDestroyed()
+}
 function send(event: PetEvent) {
-  win.webContents.send('pet', event)
+  if (alive()) win.webContents.send('pet', event)
 }
 function action(name: Extract<PetEvent, { kind: 'action' }>['name']) {
   send({ kind: 'action', name })
 }
 function mouse() {
-  win.setIgnoreMouseEvents(options.pass || !hit)
+  if (alive()) win.setIgnoreMouseEvents(options.pass || !hit)
 }
 function apply(change: Partial<Settings>) {
+  if (quitting) return
   Object.assign(options, change)
-  win.setAlwaysOnTop(options.top, 'floating')
+  if (alive()) win.setAlwaysOnTop(options.top, 'floating')
   mouse()
   send({ kind: 'settings', options, closet: closet() })
-  partner.syncCloset(closet())
+  partner?.syncCloset(closet())
   try {
     if (!smoke) writeFileSync(prefs, JSON.stringify(options))
   } catch (e) {
@@ -82,6 +101,7 @@ function apply(change: Partial<Settings>) {
   updateMenu()
 }
 function show() {
+  if (!alive()) return
   win.showInactive()
   action('wake')
   updateMenu()
@@ -172,6 +192,7 @@ function menu() {
   ])
 }
 function updateMenu() {
+  if (!trayAlive() || !alive()) return
   tray.setContextMenu(menu())
   if (!phase) {
     if (mac) tray.setTitle('')
@@ -179,6 +200,7 @@ function updateMenu() {
   }
 }
 function bounds() {
+  if (!alive()) return
   const next = screen.getPrimaryDisplay().workArea
   const target = layout(area, next, () => win.getBounds())
   if (target === undefined) return
@@ -226,18 +248,47 @@ function choose(look: Partial<Look>) {
     apply(next)
 }
 function watchOutfits() {
-  if (smoke) return
+  if (smoke || quitting) return
   mkdirSync(personal, { recursive: true })
-  let timer: NodeJS.Timeout
   for (const folder of roots)
     try {
-      watch(folder, { recursive: true, persistent: false }, () => {
-        clearTimeout(timer)
-        timer = setTimeout(() => refreshOutfits(), 350)
-      }).on('error', () => console.warn('衣柜目录监听中断，可通过菜单刷新'))
+      const w = watch(folder, { recursive: true, persistent: false }, () => {
+        if (quitting) return
+        clearTimeout(watchDebounce)
+        watchDebounce = setTimeout(() => {
+          if (!quitting) refreshOutfits()
+        }, 350)
+      })
+      w.on('error', () => console.warn('衣柜目录监听中断，可通过菜单刷新'))
+      watchers.push(w)
     } catch {
       /* Manual refresh is also available. */
     }
+}
+function cleanup() {
+  if (quitting) return
+  quitting = true
+  if (tickInterval) {
+    clearInterval(tickInterval)
+    tickInterval = undefined
+  }
+  if (cursorInterval) {
+    clearInterval(cursorInterval)
+    cursorInterval = undefined
+  }
+  if (watchDebounce) {
+    clearTimeout(watchDebounce)
+    watchDebounce = undefined
+  }
+  while (watchers.length) {
+    try {
+      watchers.pop()?.close()
+    } catch {}
+  }
+  screen.removeListener('display-metrics-changed', bounds)
+  screen.removeListener('display-removed', bounds)
+  partner?.dispose()
+  if (tray && !tray.isDestroyed()) tray.destroy()
 }
 function closetMenu(): MenuItemConstructorOptions {
   return {
@@ -317,7 +368,7 @@ async function start() {
   screen.on('display-metrics-changed', bounds)
   screen.on('display-removed', bounds)
   ipcMain.on('move', (_, x, y) => {
-    if (!Number.isFinite(x) || !Number.isFinite(y)) return
+    if (!alive() || !Number.isFinite(x) || !Number.isFinite(y)) return
     const cur = win.getBounds()
     if (
       (cur.x !== x || cur.y !== y) &&
@@ -332,24 +383,28 @@ async function start() {
     hit = active
     mouse()
   })
-  ipcMain.on('menu', () => menu().popup({ window: win }))
+  ipcMain.on('menu', () => {
+    if (alive()) menu().popup({ window: win })
+  })
   ipcMain.on('ready', () => {
+    if (!alive()) return
     watchOutfits()
     win.showInactive()
     updateMenu()
-    setInterval(tick, 500)
+    if (!tickInterval) tickInterval = setInterval(tick, 500)
     let last = ''
-    if (!smoke)
-      setInterval(() => {
-        if (!win.isVisible() || options.pass) return
-        const { x, y } = screen.getCursorScreenPoint()
-        const id = x + ',' + y
-        if (id !== last) {
-          send({ kind: 'cursor', x, y })
-          last = id
-        }
-      }, 20)
-    else
+    if (!smoke) {
+      if (!cursorInterval)
+        cursorInterval = setInterval(() => {
+          if (!alive() || !win.isVisible() || options.pass) return
+          const { x, y } = screen.getCursorScreenPoint()
+          const id = x + ',' + y
+          if (id !== last) {
+            send({ kind: 'cursor', x, y })
+            last = id
+          }
+        }, 20)
+    } else
       runSmoke().catch((error) => {
         console.error(error)
         app.exit(1)
@@ -370,10 +425,18 @@ async function start() {
   })
 }
 if (smoke) setTimeout(() => app.exit(1), 20000)
+app.on('before-quit', cleanup)
+app.on('will-quit', cleanup)
+for (const sig of ['SIGINT', 'SIGTERM'] as const) {
+  process.on(sig, () => {
+    cleanup()
+    app.quit()
+  })
+}
 if (!smoke && !app.requestSingleInstanceLock()) app.quit()
 else {
   app.on('second-instance', () => {
-    if (win) show()
+    if (alive()) show()
   })
   app
     .whenReady()

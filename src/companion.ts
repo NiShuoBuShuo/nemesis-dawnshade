@@ -48,8 +48,14 @@ export function companion(
       c = { ...c, ...saved.options }
       cipher = saved.cipher || ''
     } catch {}
-  const key = () =>
-    cipher ? safeStorage.decryptString(Buffer.from(cipher, 'base64')) : ''
+  const key = () => {
+    if (!cipher) return ''
+    try {
+      return safeStorage.decryptString(Buffer.from(cipher, 'base64'))
+    } catch {
+      return ''
+    }
+  }
   function state(): PublicState {
     const { enabled, debug, vision, volume, voice } = c
     return { enabled, debug, vision, volume, voice }
@@ -183,9 +189,13 @@ export function companion(
     ]
   }
   function local(o: Companion) {
-    return ['localhost', '127.0.0.1', '[::1]'].includes(
-      new URL(o.base).hostname,
-    )
+    try {
+      return ['localhost', '127.0.0.1', '[::1]'].includes(
+        new URL(o.base).hostname,
+      )
+    } catch {
+      return false
+    }
   }
   async function ask(text: string, mode: 'vision' | 'chat' | 'event') {
     if (mode !== 'event') win.showInactive()
@@ -225,12 +235,18 @@ export function companion(
       if (turn.command !== 'none') command(turn.command)
       send({ kind: 'answer', turn })
     } catch (e) {
-      if (!signal.aborted && mode !== 'event')
-        notice(
+      if (!signal.aborted && mode !== 'event') {
+        const msg =
           e instanceof PrivacyError
             ? e.message
-            : '暂时联系不上模型，请检查连接与模型配置。',
-        )
+            : e instanceof Error && e.name === 'TimeoutError'
+              ? '模型响应超时，请稍后再试或切换更快的模型。'
+              : e instanceof Error &&
+                  /^(HTTP |请使用|模型返回为空)/.test(e.message)
+                ? e.message
+                : '暂时联系不上模型，请检查连接与模型配置。'
+        notice(msg)
+      }
     } finally {
       if (job === controller) job = undefined
     }
@@ -307,12 +323,17 @@ export function companion(
       if (o.endpoint) o.endpoint = validateUrl(o.endpoint)
       if (!['off', 'gpt', 'fish', 'cosy'].includes(o.engine))
         return '请选择支持的克隆服务。'
+      if (!['auto', 'off', 'low', 'medium', 'high'].includes(o.thinking))
+        return '请选择有效的思考模式。'
+      if (!['short', 'normal', 'detailed'].includes(o.replyStyle))
+        return '请选择有效的回复长度。'
       if (
         !o.model ||
+        !(o.maxTokens >= 64 && o.maxTokens <= 8192) ||
         !(o.volume >= 0 && o.volume <= 100) ||
         !(o.rate >= 8000 && o.rate <= 96000)
       )
-        return '请检查模型、音量和采样率。'
+        return '请检查模型、最大 Token（64–8192）、音量和采样率。'
       const keep = o.base === c.base && !data.forget
       const secret = data.key || (keep ? key() : '')
       if ((o.enabled || method === 'test') && !secret && !local(o))
@@ -335,18 +356,35 @@ export function companion(
         return '已保存'
       }
     } catch (err) {
-      return err instanceof Error && /^(HTTP |请使用)/.test(err.message)
+      if (err instanceof Error && err.name === 'TimeoutError')
+        return '连接超时，请检查接口地址与网络。'
+      return err instanceof Error &&
+        /^(HTTP |请使用|模型返回为空)/.test(err.message)
         ? err.message
         : '连接或保存失败，请检查地址、模型与密钥。'
     }
   })
   if (!smoke)
     globalShortcut.register('CommandOrControl+Shift+N', () => panel('chat'))
+  function dispose() {
+    job?.abort()
+    job = undefined
+    voice.stop()
+    if (!smoke) globalShortcut.unregisterAll()
+    for (const w of [chat, settings]) {
+      if (w && !w.isDestroyed()) w.close()
+    }
+    chat = undefined
+    settings = undefined
+  }
   return {
     menus,
     state,
     panel,
-    syncCloset: (value: Closet) =>
-      settings?.webContents.send('pet', { kind: 'closet', value }),
+    dispose,
+    syncCloset: (value: Closet) => {
+      if (settings && !settings.isDestroyed())
+        settings.webContents.send('pet', { kind: 'closet', value })
+    },
   }
 }

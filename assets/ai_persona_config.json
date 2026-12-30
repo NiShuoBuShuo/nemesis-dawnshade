@@ -10,7 +10,7 @@
     "timeout_ms": 12000,
     "preset_profiles": [
       { "id": "openai", "label": "OpenAI (兼容接口)", "default_model": "gpt-4o-mini", "requires_api_key": true },
-      { "id": "deepseek", "label": "DeepSeek", "default_model": "deepseek-chat", "requires_api_key": true },
+      { "id": "deepseek", "label": "DeepSeek 官方 (deepseek-flash)", "default_model": "deepseek-flash", "requires_api_key": true },
       { "id": "gemini", "label": "Gemini (OpenAI 兼容)", "default_model": "gemini-2.5-flash", "requires_api_key": true },
       { "id": "ollama", "label": "本地 Ollama", "default_model": "qwen2.5:7b", "requires_api_key": false },
       { "id": "custom", "label": "自定义 OpenAI 兼容服务", "default_model": "", "requires_api_key": true }

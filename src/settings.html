@@ -28,6 +28,35 @@
       <label>接口根地址<input id="base" /></label>
       <label>模型名称<input id="model" /></label>
       <label
+        >思考模式<select id="thinking">
+          <option value="auto">自动（跟随模型默认）</option>
+          <option value="off">关闭思考（更快响应）</option>
+          <option value="low">轻度思考（low）</option>
+          <option value="medium">中度思考（medium）</option>
+          <option value="high">深度思考（high）</option>
+        </select></label
+      >
+      <label
+        >回复长度<select id="replyStyle">
+          <option value="short">简短（15–55 字，适合气泡）</option>
+          <option value="normal">适中（60–120 字）</option>
+          <option value="detailed">较长（120–240 字）</option>
+        </select></label
+      >
+      <label
+        >最大输出 Token<input
+          id="maxTokens"
+          type="number"
+          min="64"
+          max="8192"
+          step="64"
+      /></label>
+      <p>
+        思考模式通过 reasoning_effort
+        下发，不支持该参数的接口会自动兼容降级；开启中/深度思考时建议把最大输出
+        Token 调至 2048–4096。
+      </p>
+      <label
         >API Key<input
           id="secret"
           type="password"

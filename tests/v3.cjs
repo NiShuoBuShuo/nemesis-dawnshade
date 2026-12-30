@@ -236,3 +236,73 @@ test('Fish Speech 和 CosyVoice 请求格式与 PCM 封装', async (t) => {
   assert.equal(form.get('prompt_wav').name, 'sample.wav')
   assert.equal(result.toString('ascii', 0, 4), 'RIFF')
 })
+test('思考模式参数下发、DeepSeek官方thinking协议、不兼容降级与 think 标签过滤', async (t) => {
+  const ai = new AIService(path.join(temp(t), 'notes'))
+  const bodies = []
+  t.mock.method(global, 'fetch', async (_, req) => {
+    const body = JSON.parse(req.body)
+    bodies.push(body)
+    if (bodies.length === 1) {
+      return new Response(
+        JSON.stringify({
+          error: { message: 'Unknown parameter: reasoning_effort' },
+        }),
+        { status: 400 },
+      )
+    }
+    return Response.json({
+      choices: [
+        {
+          message: {
+            content:
+              '<think>先想一下怎么回复</think>{"reply":"' +
+              'A'.repeat(240) +
+              '","action":"happy"}',
+          },
+        },
+      ],
+    })
+  })
+  // 1) OpenAI-compatible reasoning_effort + fallback
+  const turn = await ai.ask(
+    {
+      ...defaults,
+      base: 'https://api.openai.com/v1',
+      thinking: 'off',
+      replyStyle: 'normal',
+      maxTokens: 2048,
+    },
+    'k',
+    'hi',
+    new AbortController().signal,
+    'chat',
+  )
+  assert.equal(bodies.length, 2)
+  assert.equal(bodies[0].reasoning_effort, 'none')
+  assert.equal(bodies[0].max_tokens, 2048)
+  assert.equal(bodies[1].reasoning_effort, undefined)
+  assert.equal(turn.action, 'happy')
+  assert.equal(turn.reply.length, 240)
+
+  // 2) DeepSeek official API thinking: disabled & enabled + effort
+  await ai.ask(
+    { ...defaults, thinking: 'off' },
+    'k',
+    'ping',
+    new AbortController().signal,
+    'chat',
+  )
+  assert.deepEqual(bodies[2].thinking, { type: 'disabled' })
+  assert.equal(bodies[2].reasoning_effort, undefined)
+
+  await ai.ask(
+    { ...defaults, thinking: 'high', maxTokens: 4096 },
+    'k',
+    'ping2',
+    new AbortController().signal,
+    'chat',
+  )
+  assert.deepEqual(bodies[3].thinking, { type: 'enabled' })
+  assert.equal(bodies[3].reasoning_effort, 'high')
+  assert.equal(bodies[3].max_tokens, 4096)
+})

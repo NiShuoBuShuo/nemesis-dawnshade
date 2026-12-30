@@ -57,6 +57,9 @@ type Companion = {
   blacklist: string
   base: string
   model: string
+  thinking: 'auto' | 'off' | 'low' | 'medium' | 'high'
+  replyStyle: 'short' | 'normal' | 'detailed'
+  maxTokens: number
   engine: string
   endpoint: string
   reference: string

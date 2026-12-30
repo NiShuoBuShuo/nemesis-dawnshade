@@ -1,0 +1,160 @@
+{
+  "version": "3.0.0",
+  "coordinate_space": "normalized_0_to_1_on_512x512_sprite",
+  "notes": "按 priority 降序匹配；当角色水平镜像（面向左）时，命中检测将归一化点击横坐标替换为 nx = 1 - nx。仅当点击像素 Alpha > 20 时触发热区。",
+  "zones": [
+    {
+      "id": "face",
+      "part": "face",
+      "label_cn": "脸颊",
+      "priority": 100,
+      "rect": { "x": 0.46, "y": 0.31, "w": 0.20, "h": 0.13 },
+      "default_action": "poke_face",
+      "streak_action": "shy_pout",
+      "streak_threshold": 3,
+      "particles": "white_petal",
+      "local_dialogues": [
+        "唔……别一直戳我的脸颊啦，会变红的……",
+        "嗯？我的脸上沾到花瓣了吗？",
+        "再戳的话，我可要用伞沿遮住脸不给你看咯。"
+      ],
+      "llm_hint": "用户轻轻戳了你的脸颊"
+    },
+    {
+      "id": "head",
+      "part": "head",
+      "label_cn": "头顶",
+      "priority": 95,
+      "rect": { "x": 0.44, "y": 0.16, "w": 0.28, "h": 0.15 },
+      "default_action": "happy",
+      "streak_action": "happy",
+      "streak_threshold": 3,
+      "particles": "white_petal",
+      "local_dialogues": [
+        "嗯……轻轻摸头的话，感觉好安心呀。",
+        "小心别把头上的白花发饰揉歪了哦，呵呵。",
+        "再多摸一会儿也可以……只要是你。"
+      ],
+      "llm_hint": "用户温柔地摸了你的头顶"
+    },
+    {
+      "id": "hand_right",
+      "part": "hand",
+      "label_cn": "手",
+      "priority": 90,
+      "rect": { "x": 0.40, "y": 0.46, "w": 0.08, "h": 0.09 },
+      "default_action": "hold_hand",
+      "streak_action": "happy",
+      "streak_threshold": 3,
+      "particles": "violet_sparkle",
+      "local_dialogues": [
+        "想牵我的手吗？这只手要握着伞柄，另一只手借给你吧。",
+        "你的指尖有点凉，要记得暖暖手哦。",
+        "嗯，牵好了——不管去哪里我都会跟上你的。"
+      ],
+      "llm_hint": "用户轻轻碰了你的手"
+    },
+    {
+      "id": "hand_left",
+      "part": "hand",
+      "label_cn": "手",
+      "priority": 90,
+      "rect": { "x": 0.69, "y": 0.46, "w": 0.09, "h": 0.09 },
+      "default_action": "hold_hand",
+      "streak_action": "happy",
+      "streak_threshold": 3,
+      "particles": "violet_sparkle",
+      "local_dialogues": [
+        "想牵我的手吗？嗯，牵好了哦。",
+        "呵呵，拉勾吗？今天也要按时休息。",
+        "轻轻握住的时候，能感受到你的心跳呢。"
+      ],
+      "llm_hint": "用户轻轻牵起了你的手"
+    },
+    {
+      "id": "chest",
+      "part": "chest",
+      "label_cn": "胸口/领口蝴蝶结",
+      "priority": 88,
+      "rect": { "x": 0.49, "y": 0.45, "w": 0.13, "h": 0.09 },
+      "default_action": "shy_pout",
+      "streak_action": "skill_canopy",
+      "streak_threshold": 3,
+      "particles": "violet_sparkle",
+      "local_dialogues": [
+        "呀……！那、那里不可以随便乱碰啦！",
+        "喂，你在碰哪里呢……这只是领口的蝴蝶结吧？",
+        "再这么调皮，我可要展开「荆棘华盖」教训你一下咯！"
+      ],
+      "llm_hint": "用户不小心/调皮地戳到了你的胸口礼服领口，你有些害羞和轻嗔"
+    },
+    {
+      "id": "belly",
+      "part": "belly",
+      "label_cn": "肚子/腰间",
+      "priority": 85,
+      "rect": { "x": 0.49, "y": 0.54, "w": 0.14, "h": 0.10 },
+      "default_action": "tickle_belly",
+      "streak_action": "shy_pout",
+      "streak_threshold": 3,
+      "particles": "white_petal",
+      "local_dialogues": [
+        "唔哈哈……好痒呀！别戳腰间啦！",
+        "束腰的绑带本来就系得很紧了，别闹啦～",
+        "再挠痒痒的话，我真的要躲进伞后面了哦！"
+      ],
+      "llm_hint": "用户戳了你的肚子/腰间，你觉得很怕痒又好笑"
+    },
+    {
+      "id": "legs",
+      "part": "legs",
+      "label_cn": "双腿",
+      "priority": 80,
+      "rect": { "x": 0.48, "y": 0.70, "w": 0.16, "h": 0.17 },
+      "default_action": "shy_pout",
+      "streak_action": "shy_pout",
+      "streak_threshold": 2,
+      "particles": "violet_sparkle",
+      "local_dialogues": [
+        "唔……别盯着丝袜乱戳呀，会勾丝的！",
+        "好奇怪的习惯呢……视线请往上移一点哦。",
+        "再碰的话，我就要漂浮到你够不到的高度啦。"
+      ],
+      "llm_hint": "用户戳了你的腿部，你略带害羞地轻轻提醒他"
+    },
+    {
+      "id": "feet",
+      "part": "feet",
+      "label_cn": "双脚/小高跟",
+      "priority": 82,
+      "rect": { "x": 0.51, "y": 0.87, "w": 0.15, "h": 0.10 },
+      "default_action": "tease_feet",
+      "streak_action": "shy_pout",
+      "streak_threshold": 2,
+      "particles": "violet_sparkle",
+      "local_dialogues": [
+        "哇！别戳脚尖呀，穿着高跟鞋会站不稳的！",
+        "好痒……再碰鞋子上的蝴蝶结就要散开啦。",
+        "哼，小心我轻轻踩一下你的鼠标指针哦。"
+      ],
+      "llm_hint": "用户戳了你的脚/鞋子，你差点站不稳，又痒又俏皮地回应"
+    },
+    {
+      "id": "parasol",
+      "part": "parasol",
+      "label_cn": "荆棘华盖（洋伞）",
+      "priority": 50,
+      "rect": { "x": 0.12, "y": 0.04, "w": 0.47, "h": 0.36 },
+      "default_action": "skill_canopy",
+      "streak_action": "skill_canopy",
+      "streak_threshold": 2,
+      "particles": "amethyst_shard",
+      "local_dialogues": [
+        "小心伞沿的荆棘哦，不过对你来说，它永远只是遮风挡雨的庇护伞。",
+        "紫水晶吊坠发出微光了，它在回应你的触碰呢。",
+        "想躲到「荆棘华盖」下面来吗？随时欢迎哦。"
+      ],
+      "llm_hint": "用户触碰了你的专属武器洋伞「荆棘华盖」"
+    }
+  ]
+}

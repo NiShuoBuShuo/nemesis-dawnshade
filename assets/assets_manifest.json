@@ -1,0 +1,233 @@
+{
+  "project": "Nemesis Dawnshade Desktop Pet",
+  "character_cn": "奈美西斯·曜影",
+  "character_en": "Nemesis - Dawnshade",
+  "weapon": "荆棘华盖 (Thorned Canopy)",
+  "version": "1.0.0",
+  "canvas": {
+    "sprite_width": 512,
+    "sprite_height": 512,
+    "default_display_size": 220,
+    "min_display_size": 140,
+    "max_display_size": 360,
+    "anchor": { "x": 0.5, "y": 0.965 },
+    "pixel_ratio": 2
+  },
+  "theme": {
+    "primary_violet": "#8A5CF6",
+    "deep_night": "#181424",
+    "bubble_bg": "rgba(24, 20, 36, 0.88)",
+    "bubble_border": "rgba(167, 139, 250, 0.55)",
+    "text_primary": "#F5F0FF",
+    "accent_gold": "#F4E4C1"
+  },
+  "ui": {
+    "app_icon": "ui/app_icon.png",
+    "preview_sheet": "preview_sheet.png"
+  },
+  "vfx": {
+    "thorns_ring": {
+      "file": "vfx/vfx_thorns_ring.png",
+      "layer": "behind_character",
+      "rotate_deg_per_sec": 24,
+      "pulse_scale_min": 0.96,
+      "pulse_scale_max": 1.05,
+      "pulse_period_ms": 2400
+    }
+  },
+  "states": {
+    "idle": {
+      "frames": ["sprites/idle_open.png", "sprites/idle_blink.png"],
+      "blink_interval_ms": [2800, 5600],
+      "blink_duration_ms": 140,
+      "motion": {
+        "type": "float_breathe",
+        "amplitude_y_px": 5,
+        "period_ms": 3200,
+        "scale_y_amp": 0.012
+      }
+    },
+    "walk": {
+      "frames": ["sprites/walk.png"],
+      "default_facing": "right",
+      "flip_x_when_left": true,
+      "speed_px_per_sec": 72,
+      "motion": {
+        "type": "glide_bob",
+        "amplitude_y_px": 6,
+        "period_ms": 900,
+        "tilt_deg": 3
+      }
+    },
+    "drag": {
+      "frames": ["sprites/drag.png"],
+      "motion": {
+        "type": "pendulum_sway",
+        "max_angle_deg": 14,
+        "damping": 0.86,
+        "velocity_to_angle": 0.35
+      }
+    },
+    "fall_glide": {
+      "frames": ["sprites/fall_glide.png"],
+      "motion": {
+        "type": "parachute_descent",
+        "gravity_px_per_sec2": 180,
+        "terminal_velocity_y": 145,
+        "horizontal_sway_amp_px": 18,
+        "horizontal_sway_period_ms": 1800,
+        "sway_tilt_deg": 6
+      }
+    },
+    "happy": {
+      "frames": ["sprites/happy.png"],
+      "duration_ms": 2200,
+      "particles": ["white_petal", "violet_sparkle"],
+      "motion": {
+        "type": "gentle_hop",
+        "hop_height_px": 10,
+        "period_ms": 600
+      }
+    },
+    "skill_canopy": {
+      "frames": ["sprites/skill_canopy.png"],
+      "duration_ms": 3600,
+      "vfx_overlay": "thorns_ring",
+      "particles": ["amethyst_shard", "white_petal", "violet_sparkle"],
+      "motion": {
+        "type": "float_elevate",
+        "lift_y_px": 16,
+        "amplitude_y_px": 4,
+        "period_ms": 1600
+      }
+    },
+    "sleep": {
+      "frames": ["sprites/sleep.png"],
+      "idle_timeout_sec": 180,
+      "particles": ["sleep_zzz", "tiny_moon"],
+      "motion": {
+        "type": "slow_breathe",
+        "scale_y_amp": 0.018,
+        "period_ms": 4200
+      }
+    },
+    "alert_focus": {
+      "frames": ["sprites/alert_focus.png"],
+      "duration_ms": 5000,
+      "motion": {
+        "type": "gentle_lean",
+        "amplitude_y_px": 3,
+        "period_ms": 2400
+      }
+    },
+    "thinking": {
+      "frames": ["sprites/thinking.png"],
+      "particles": ["violet_sparkle"],
+      "motion": {
+        "type": "float_breathe",
+        "amplitude_y_px": 4,
+        "period_ms": 2200,
+        "scale_y_amp": 0.01
+      }
+    },
+    "shy_pout": {
+      "frames": ["sprites/shy_pout.png"],
+      "duration_ms": 2800,
+      "particles": ["white_petal"],
+      "motion": {
+        "type": "gentle_sway",
+        "amplitude_y_px": 3,
+        "period_ms": 1800,
+        "tilt_deg": 4
+      }
+    },
+    "poke_face": {
+      "frames": ["sprites/poke_face.png"],
+      "duration_ms": 2400,
+      "particles": ["white_petal"],
+      "motion": {
+        "type": "gentle_sway",
+        "amplitude_y_px": 4,
+        "period_ms": 1200,
+        "tilt_deg": 5
+      }
+    },
+    "tickle_belly": {
+      "frames": ["sprites/tickle_belly.png"],
+      "duration_ms": 2400,
+      "particles": ["white_petal", "violet_sparkle"],
+      "motion": {
+        "type": "gentle_hop",
+        "hop_height_px": 12,
+        "period_ms": 480
+      }
+    },
+    "hold_hand": {
+      "frames": ["sprites/hold_hand.png"],
+      "duration_ms": 2600,
+      "particles": ["violet_sparkle"],
+      "motion": {
+        "type": "float_breathe",
+        "amplitude_y_px": 4,
+        "period_ms": 2200,
+        "scale_y_amp": 0.012
+      }
+    },
+    "tease_feet": {
+      "frames": ["sprites/tease_feet.png"],
+      "duration_ms": 2200,
+      "particles": ["violet_sparkle"],
+      "motion": {
+        "type": "gentle_hop",
+        "hop_height_px": 14,
+        "period_ms": 520
+      }
+    }
+  },
+  "dialogues": {
+    "greeting_morning": [
+      "早安，今天的风有点微凉，要记得好好照顾自己哦。",
+      "新的一天开始了，我会一直留在伞下陪着你的。"
+    ],
+    "greeting_afternoon": [
+      "午后容易犯困呢，需要我为你展开一点清凉的微风吗？",
+      "工作辛苦啦，稍微伸个懒腰吧。"
+    ],
+    "greeting_night": [
+      "夜色深了，屏幕的光太亮的话，眼睛会累的。",
+      "这么晚还在忙吗？别担心，今夜我也会守在你身旁。"
+    ],
+    "pet_happy": [
+      "嗯……被这样轻轻摸着，感觉很安心呢。",
+      "呵呵，你的手好暖和。",
+      "只要你想，我随时都可以停下来陪你聊天哦。",
+      "白花绽放的时候，心情也会跟着明亮起来呢。"
+    ],
+    "drag_start": [
+      "呀——！等、等一下，伞要收不住啦！",
+      "呜哇，突然被提起来会头晕的……",
+      "要去桌面另一边吗？轻一点就好哦。"
+    ],
+    "fall_glide": [
+      "荆棘华盖，乘风缓降——稳稳的。",
+      "有这把伞在，从多高的地方落下都不会害怕哦。"
+    ],
+    "skill_canopy": [
+      "荆棘华盖·展开！无论是狂风还是暴雨，都交给我吧。",
+      "一把能够毁灭穹宇的利器，亦是为你遮风挡雨的伞。",
+      "暗影与星芒的结界已经张开，现在可以安心专注了。"
+    ],
+    "sleep": [
+      "唔……稍微靠着伞柄休息一会儿……",
+      "Zzz……愿你也有个好梦……"
+    ],
+    "focus_start": [
+      "专注结界已开启，接下来的时间，我会在旁边静静守着你。",
+      "加油哦，等这轮专注结束，我们一起休息一下吧。"
+    ],
+    "focus_break": [
+      "时间到啦！快起来喝口水，让眼睛离开屏幕休息一下吧。",
+      "辛苦了，先停下手头的事，深呼吸放松几分钟吧。"
+    ]
+  }
+}

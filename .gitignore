@@ -1,0 +1,11 @@
+dist/
+node_modules/
+.DS_Store
+*.app/
+release/
+
+*.mp4
+.env*
+ai-config.json
+ai-memory.json
+settings.json

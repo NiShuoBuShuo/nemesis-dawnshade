@@ -1,0 +1,50 @@
+body {
+  margin: 0;
+  overflow: hidden;
+  user-select: none;
+  cursor: grab;
+}
+body:active {
+  cursor: grabbing;
+}
+canvas {
+  display: block;
+  width: 100vw;
+  height: 100vh;
+}
+#bubble {
+  position: absolute;
+  box-sizing: border-box;
+  width: max-content;
+  max-width: 244px;
+  padding: 12px 19px 12px 31px;
+  border: 1px solid var(--border);
+  border-radius: 17px 17px 17px 5px;
+  font:
+    500 14px/1.65 'PingFang SC',
+    'Microsoft Yahei',
+    sans-serif;
+  color: var(--text);
+  background: linear-gradient(125deg, #a98af326, transparent 68%), var(--bg);
+  backdrop-filter: blur(14px);
+  box-shadow:
+    0 6px 15px #16093536,
+    inset 0 1px #ffffff19;
+  opacity: 0;
+  transform: translateY(5px);
+  transition:
+    opacity 0.24s,
+    transform 0.24s;
+  pointer-events: none;
+}
+#bubble::before {
+  content: '✦';
+  position: absolute;
+  left: 11px;
+  color: var(--gold);
+  text-shadow: 0 0 8px #c096ff;
+}
+#bubble.visible {
+  opacity: 1;
+  transform: none;
+}

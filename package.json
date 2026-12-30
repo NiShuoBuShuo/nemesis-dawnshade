@@ -1,0 +1,18 @@
+{
+  "name": "nemesis-dawnshade",
+  "productName": "奈美西斯·曜影",
+  "version": "1.0.0",
+  "private": true,
+  "main": "dist/main.js",
+  "scripts": {
+    "check": "tsc && node --test tests/*.cjs",
+    "start": "npm run check && electron .",
+    "smoke": "npm run check && electron . --smoke",
+    "package:mac": "npm run check && bash scripts/package-mac.sh"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.5",
+    "electron": "^45.8.2",
+    "typescript": "^5.9.3"
+  }
+}

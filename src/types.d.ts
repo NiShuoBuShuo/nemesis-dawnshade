@@ -1,8 +1,23 @@
-type Manifest = typeof import('../assets/assets_manifest.json')
+type RawManifest = typeof import('../assets/assets_manifest.json')
+type Manifest = Omit<RawManifest, 'states'> & {
+  states: Omit<RawManifest['states'], 'walk'> & {
+    walk: Omit<RawManifest['states']['walk'], 'fps'> & { fps?: number }
+  }
+}
+type Accessory =
+  (typeof import('../assets/wardrobe.json'))['accessories'][number]
+type Outfit = { id: string; name: string; frames: Record<string, string> }
+type Look = { outfit: string; accessory: string }
+type Closet = { look: Look; outfits: Outfit[]; accessories: Accessory[] }
 type Pose = keyof Manifest['states']
 type Dialogue = keyof Manifest['dialogues']
 type Area = { x: number; y: number; width: number; height: number }
-type Settings = { size: number; roam: boolean; top: boolean; pass: boolean }
+type Settings = Look & {
+  size: number
+  roam: boolean
+  top: boolean
+  pass: boolean
+}
 type PetEvent =
   | { kind: 'state'; state: PublicState }
   | { kind: 'thinking' }
@@ -10,6 +25,7 @@ type PetEvent =
   | { kind: 'notice'; text: string }
   | {
       kind: 'init'
+      closet: Closet
       zones: Zone[]
       state: PublicState
       area: Area
@@ -17,7 +33,7 @@ type PetEvent =
       options: Settings
     }
   | { kind: 'cursor'; x: number; y: number }
-  | { kind: 'settings'; options: Settings }
+  | { kind: 'settings'; options: Settings; closet: Closet }
   | { kind: 'area'; area: Area }
   | { kind: 'action'; name: 'skill' | 'focus' | 'break' | 'stop' | 'wake' }
 interface PetAPI {

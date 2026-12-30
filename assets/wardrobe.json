@@ -1,0 +1,62 @@
+{
+  "version": "4.0.0",
+  "wardrobe_name": "曜影衣柜（拟态时装 · 发饰 · 灵动步态）",
+  "default_outfit": "dawnshade_default",
+  "default_accessory": "none",
+  "outfits": [
+    {
+      "id": "dawnshade_default",
+      "name_cn": "曜影·原初哥特",
+      "description": "《幻塔》6.6 异能拟态「奈美西斯·曜影」经典黑紫蕾丝礼服与荆棘华盖",
+      "sprites_dir": "sprites",
+      "unlocked": true
+    }
+  ],
+  "planned_outfit_slots": [
+    {
+      "id": "void_oath",
+      "name_cn": "紫曜星的誓约（裂空高定风）",
+      "sprites_dir": "outfits/void_oath/sprites",
+      "style_note": "银紫星穹薄纱礼服 + 机械星芒装饰，致敬奈美西斯·裂空高定"
+    },
+    {
+      "id": "holy_snow_duke",
+      "name_cn": "圣雪王爵（冬日绒毛斗篷）",
+      "sprites_dir": "outfits/holy_snow_duke/sprites",
+      "style_note": "雪白与酒红滚边冬日毛绒披风礼服，温暖冬日桌面限定"
+    },
+    {
+      "id": "classic_shirli",
+      "name_cn": "晨光白金（初代奈美西斯纪念装）",
+      "sprites_dir": "outfits/classic_shirli/sprites",
+      "style_note": "白金配色轻科幻连衣裙 + 经典机械羽翼元素，老玩家情怀"
+    },
+    {
+      "id": "cozy_night",
+      "name_cn": "星夜居家（针织睡衣）",
+      "sprites_dir": "outfits/cozy_night/sprites",
+      "style_note": "淡紫宽松针织开衫，适合夜间陪伴模式自动换装"
+    }
+  ],
+  "accessories": [
+    {
+      "id": "none",
+      "name_cn": "原版白花蕾丝发饰",
+      "file": null
+    },
+    {
+      "id": "thorn_crown",
+      "name_cn": "暗紫荆棘小皇冠",
+      "file": "accessories/acc_thorn_crown.png",
+      "anchor": { "x": 0.565, "y": 0.165, "scale": 0.34, "rotate_deg": 4 },
+      "hide_in_states": ["fall_glide"]
+    },
+    {
+      "id": "gothic_cat_ears",
+      "name_cn": "哥特蕾丝猫耳发箍",
+      "file": "accessories/acc_gothic_cat_ears.png",
+      "anchor": { "x": 0.57, "y": 0.185, "scale": 0.37, "rotate_deg": 5 },
+      "hide_in_states": ["fall_glide"]
+    }
+  ]
+}

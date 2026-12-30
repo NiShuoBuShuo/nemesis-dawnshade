@@ -11,14 +11,59 @@ const images = new Map<string, HTMLImageElement>()
 const masks = new Map<string, Uint8ClampedArray>()
 async function load(file: string) {
   const img = new Image()
-  img.src = '../assets/' + file
+  img.src = file.startsWith('file:') ? file : '../assets/' + file
   await img.decode()
-  images.set(file, img)
   const layer = document.createElement('canvas')
   layer.width = layer.height = 512
   const g = layer.getContext('2d')!
-  g.drawImage(img, 0, 0)
+  g.drawImage(img, 0, 0, 512, 512)
   masks.set(file, g.getImageData(0, 0, 512, 512).data)
+  images.set(file, img)
+}
+let wornFrames: Record<string, string> = {},
+  ornament: Accessory | undefined
+let pruneTextures = false
+let costumeGeneration = 0,
+  flashAt = -1000
+async function dress(value: Closet, celebrate: boolean) {
+  const generation = ++costumeGeneration
+  const next =
+    value.outfits.find((o) => o.id === value.look.outfit)?.frames ?? {}
+  const item = value.accessories.find((a) => a.id === value.look.accessory)
+  const files = Object.values(next)
+  if (item?.file) files.push(item.file)
+  await Promise.all(
+    files.map(async (file) => {
+      if (!images.has(file))
+        try {
+          await load(file)
+        } catch {
+          /* default frame stays available */
+        }
+    }),
+  )
+  if (generation !== costumeGeneration) return
+  pruneTextures = true
+  wornFrames = next
+  ornament = item
+  if (celebrate) {
+    flashAt = performance.now()
+    for (let i = 0; i < 20; i++)
+      particles.push({
+        t: flashAt + random(0, 280),
+        dx: random(-0.55, 0.55),
+        dy: random(0.36, 0.96),
+        kind: i % 2 ? 'white_petal' : 'violet_sparkle',
+      })
+    void line(
+      pick([
+        '换上这件感觉怎么样？很合身吧。',
+        '看，星光也跟着换了颜色。',
+        '好啦，今天就这样陪着你吧。',
+      ]),
+      3200,
+    )
+  }
 }
 let config: Manifest, area: Area, opt: Settings
 let pose: Pose = 'idle',
@@ -568,6 +613,7 @@ function draw(t: number) {
       break
     }
     case 'walk': {
+      file = walkFrame(s.walk, a)
       const m = s.walk.motion,
         w = wave(a, m.period_ms)
       sx = dir
@@ -629,7 +675,31 @@ function draw(t: number) {
   ctx.rotate((angle * Math.PI) / 180)
   ctx.scale(sx, sy)
   ctx.translate(-size / 2, -size / 2)
+  file = dressedFrame(file, wornFrames, (url) => images.has(url))
   ctx.drawImage(images.get(file)!, 0, 0, size, size)
+  const at = placement(ornament, pose, size)
+  if (at) {
+    const img = images.get(at.file)
+    if (img) drawAccessory(ctx, img, at)
+  }
+  if (t - flashAt < 650) {
+    ctx.save()
+    const glow = ctx.createRadialGradient(
+      size / 2,
+      size / 2,
+      0,
+      size / 2,
+      size / 2,
+      size * 0.5,
+    )
+    glow.addColorStop(0, '#dab1ff')
+    glow.addColorStop(1, '#8c46ff00')
+    ctx.globalAlpha =
+      0.55 * Math.sin(Math.PI * clamp((t - flashAt) / 650, 0, 1))
+    ctx.fillStyle = glow
+    ctx.fillRect(0, 0, size, size)
+    ctx.restore()
+  }
   if (state.debug) {
     ctx.lineWidth = 1
     for (const z of zones) {
@@ -646,6 +716,16 @@ function draw(t: number) {
   star.style.top = clamp(cy - size * 0.81, 4, innerHeight - 34) + 'px'
   inverse = ctx.getTransform().inverse()
   currentFile = file
+  // Evict previous outfit textures only after the new hit mask is active.
+  if (pruneTextures) {
+    pruneTextures = false
+    const active = new Set(Object.values(wornFrames))
+    for (const key of images.keys())
+      if (key.startsWith('file:') && !active.has(key)) {
+        images.delete(key)
+        masks.delete(key)
+      }
+  }
   updateHit()
   ctx.restore()
   effects(t, cx, cy, size)
@@ -696,6 +776,7 @@ api.listen(async (e) => {
         config.vfx.thorns_ring.file,
       ].map(load),
     )
+    await dress(e.closet, false)
     x = right() - 36
     y = ground()
     interact()
@@ -722,17 +803,30 @@ api.listen(async (e) => {
       pointer(e.x, e.y)
       updateHit()
     }
-  } else if (e.kind === 'settings' || e.kind === 'area') {
-    if (e.kind === 'area') {
-      area = e.area
-      originX = NaN
-    } else opt = e.options
-    if (press || pose === 'fall_glide' || (pose === 'walk' && !opt.roam)) {
-      press = undefined
-      change('idle')
-    }
-    y = ground()
+  } else if (e.kind === 'area') {
+    const next = e.area
+    if (
+      area.x === next.x &&
+      area.y === next.y &&
+      area.width === next.width &&
+      area.height === next.height
+    )
+      return
+    area = next
+    if (!press && pose !== 'fall_glide') y = ground()
     limit()
+  } else if (e.kind === 'settings') {
+    const old = opt
+    opt = e.options
+    const changed = old.outfit !== opt.outfit || old.accessory !== opt.accessory
+    void dress(e.closet, changed)
+    if (old.size !== opt.size || (!old.pass && opt.pass && press)) {
+      press = undefined
+      if (pose === 'drag' || pose === 'fall_glide') change('idle')
+      y = ground()
+      limit()
+    }
+    if (pose === 'walk' && !opt.roam) change('idle')
   } else {
     interact()
     if (e.name === 'break') {

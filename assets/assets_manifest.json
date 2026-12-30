@@ -48,15 +48,21 @@
       }
     },
     "walk": {
-      "frames": ["sprites/walk.png"],
+      "frames": [
+        "sprites/walk_01.png",
+        "sprites/walk_02.png",
+        "sprites/walk_03.png",
+        "sprites/walk_04.png"
+      ],
+      "fps": 6.5,
       "default_facing": "right",
       "flip_x_when_left": true,
-      "speed_px_per_sec": 72,
+      "speed_px_per_sec": 78,
       "motion": {
-        "type": "glide_bob",
-        "amplitude_y_px": 6,
-        "period_ms": 900,
-        "tilt_deg": 3
+        "type": "walk_cycle",
+        "amplitude_y_px": 2.5,
+        "period_ms": 615,
+        "tilt_deg": 1.2
       }
     },
     "drag": {

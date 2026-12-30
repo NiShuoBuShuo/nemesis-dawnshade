@@ -2,7 +2,7 @@ const test = require('node:test')
 const assert = require('node:assert/strict')
 const { readFileSync } = require('node:fs')
 const manifest = require('../assets/assets_manifest.json')
-test('14 种状态和 17 张 PNG 素材', () => {
+test('14 种状态和 20 张 PNG 素材', () => {
   const states = Object.values(manifest.states)
   assert.equal(states.length, 14)
   const paths = [
@@ -10,7 +10,7 @@ test('14 种状态和 17 张 PNG 素材', () => {
     manifest.ui.app_icon,
     manifest.vfx.thorns_ring.file,
   ]
-  assert.equal(new Set(paths).size, 17)
+  assert.equal(new Set(paths).size, 20)
   for (const file of paths) {
     const data = readFileSync('assets/' + file)
     assert.equal(data.toString('hex', 0, 8), '89504e470d0a1a0a', file)

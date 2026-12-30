@@ -29,6 +29,8 @@ export function companion(
   refresh: () => void,
   command: (value: string) => void,
   smoke: boolean,
+  closet: () => Closet,
+  choose: (value: Partial<Look>) => void,
 ) {
   const file = join(app.getPath('userData'), 'ai-config.json')
   const ai = new AIService(
@@ -272,6 +274,11 @@ export function companion(
       return
     }
     if (e.sender !== settings?.webContents) return
+    if (method === 'closet') return closet()
+    if (method === 'dress') {
+      choose(data)
+      return closet()
+    }
     if (method === 'read')
       return {
         options: c,
@@ -335,5 +342,11 @@ export function companion(
   })
   if (!smoke)
     globalShortcut.register('CommandOrControl+Shift+N', () => panel('chat'))
-  return { menus, state, panel }
+  return {
+    menus,
+    state,
+    panel,
+    syncCloset: (value: Closet) =>
+      settings?.webContents.send('pet', { kind: 'closet', value }),
+  }
 }

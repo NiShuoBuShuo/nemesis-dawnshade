@@ -10,13 +10,13 @@
   <header>
     <img src="../assets/ui/app_icon.png" alt="" />
     <div>
-      <small>DAWNSHADE　 /　 03</small>
+      <small>DAWNSHADE　 /　 04</small>
       <h1>曜影 · 伴侣设置</h1>
     </div>
   </header>
   <nav>
     <button>智能对话</button><button>原声语音</button><button>屏幕感知</button
-    ><button>记忆</button>
+    ><button>记忆</button><button id="wardrobeTab">曜影衣柜</button>
   </nav>
   <main>
     <section>
@@ -117,9 +117,28 @@
       </details>
       <button id="clear">清空笔记与对话</button>
     </section>
+    <section hidden id="wardrobe">
+      <div class="fitting">
+        <div class="mirror">
+          <canvas width="512" height="512" aria-label="当前穿搭预览"></canvas
+          ><small>✦　当前穿搭　✦</small>
+        </div>
+        <div class="choices">
+          <h3>发饰</h3>
+          <div id="accessories"></div>
+          <h3>时装</h3>
+          <div id="outfits"></div>
+        </div>
+      </div>
+      <p>
+        点选即可穿戴，搭配自动保存。通过桌宠菜单的「曜影衣柜 →
+        打开时装目录」可以添加时装包。
+      </p>
+    </section>
   </main>
   <footer>
     <span role="status"></span><button id="save">保存设置</button>
   </footer>
+  <script src="../dist/costume.js"></script>
   <script src="../dist/panel.js"></script>
 </html>

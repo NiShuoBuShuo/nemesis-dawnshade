@@ -24,6 +24,7 @@ async function setupPanel() {
     box.focus()
     return
   }
+  void pet.request('closet').then(renderCloset)
   const result = document.querySelector('footer span')!
   const tabs = document.querySelectorAll('nav button')
   tabs.forEach((button, i) =>
@@ -99,6 +100,7 @@ async function setupPanel() {
 }
 void setupPanel()
 window.pet.listen((event: any) => {
+  if (event.kind === 'closet') void renderCloset(event.value)
   if (event.kind === 'state') {
     for (const k of ['volume', 'debug', 'voice', 'enabled']) {
       const input = document.getElementById(k) as HTMLInputElement
@@ -112,3 +114,62 @@ window.pet.listen((event: any) => {
   if (event.kind === 'volume')
     document.querySelectorAll<HTMLButtonElement>('nav button')[1]?.click()
 })
+let previewGeneration = 0
+async function renderCloset(value: Closet) {
+  const generation = ++previewGeneration
+  const canvas = document.querySelector<HTMLCanvasElement>('#wardrobe canvas')!
+  const g = canvas.getContext('2d')!
+  const base = '../assets/sprites/idle_open.png'
+  const { look, outfits, accessories } = value
+  const outfit = outfits.find((o) => o.id === look.outfit)
+  const button = (key: keyof Look, id: string, name: string, icon?: string) => {
+    const b = document.createElement('button')
+    b.setAttribute('aria-pressed', String(look[key] === id))
+    if (icon) {
+      const img = new Image()
+      img.src = icon
+      img.alt = ''
+      b.append(img)
+    }
+    b.append(name)
+    b.onclick = () => void window.pet.request('dress', { [key]: id })
+    return b
+  }
+  document
+    .querySelector('#accessories')!
+    .replaceChildren(
+      ...accessories.map((a) =>
+        button(
+          'accessory',
+          a.id,
+          a.name_cn,
+          a.file ? '../assets/' + a.file : base,
+        ),
+      ),
+    )
+  document
+    .querySelector('#outfits')!
+    .replaceChildren(...outfits.map((o) => button('outfit', o.id, o.name)))
+  const at = placement(
+    accessories.find((a) => a.id === look.accessory),
+    'idle',
+    512,
+  )
+  const sprite = new Image()
+  sprite.src = outfit?.frames['sprites/idle_open.png'] || base
+  try {
+    await sprite.decode()
+  } catch {
+    sprite.src = base
+    await sprite.decode()
+  }
+  const accessory = new Image()
+  if (at) {
+    accessory.src = '../assets/' + at.file
+    await accessory.decode().catch(() => {})
+  }
+  if (generation !== previewGeneration) return
+  g.clearRect(0, 0, 512, 512)
+  g.drawImage(sprite, 0, 0, 512, 512)
+  if (at && accessory.naturalWidth) drawAccessory(g, accessory, at)
+}

@@ -1,7 +1,7 @@
 {
   "name": "nemesis-dawnshade",
   "productName": "奈美西斯·曜影",
-  "version": "3.0.0",
+  "version": "4.0.0",
   "private": true,
   "main": "dist/main.js",
   "scripts": {

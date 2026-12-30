@@ -1,7 +1,11 @@
+import { layout, sameRect } from './windowLayout'
+import { scanOutfits, wardrobe, selection } from './wardrobe'
+import { mkdirSync, watch, copyFileSync, mkdtempSync, rmSync } from 'node:fs'
 import { companion, zones } from './companion'
 let partner: ReturnType<typeof companion>
 import {
   app,
+  shell,
   BrowserWindow,
   ipcMain,
   screen,
@@ -20,7 +24,14 @@ const smoke = process.argv.includes('--smoke')
 const mac = process.platform === 'darwin'
 app.setName(config.character_cn)
 let win: BrowserWindow, tray: Tray, area: Area
+const personal = join(app.getPath('userData'), 'outfits')
+const roots = smoke
+  ? [join(root, 'assets/outfits')]
+  : [join(root, 'assets/outfits'), personal]
+let outfits: Outfit[] = []
 const options: Settings = {
+  outfit: wardrobe.default_outfit,
+  accessory: wardrobe.default_accessory,
   size: config.canvas.default_display_size,
   roam: true,
   top: true,
@@ -30,6 +41,8 @@ const prefs = join(app.getPath('userData'), 'settings.json')
 if (!smoke)
   try {
     const saved = JSON.parse(readFileSync(prefs, 'utf8'))
+    options.outfit = saved.outfit ?? options.outfit
+    options.accessory = saved.accessory ?? options.accessory
     if ([160, 220, 300].includes(saved.size)) options.size = saved.size
     for (const key of ['roam', 'top', 'pass'] as const)
       if (typeof saved[key] === 'boolean') options[key] = saved[key]
@@ -50,9 +63,10 @@ function apply(change: Partial<Settings>) {
   Object.assign(options, change)
   win.setAlwaysOnTop(options.top, 'floating')
   mouse()
-  send({ kind: 'settings', options })
+  send({ kind: 'settings', options, closet: closet() })
+  partner.syncCloset(closet())
   try {
-    writeFileSync(prefs, JSON.stringify(options))
+    if (!smoke) writeFileSync(prefs, JSON.stringify(options))
   } catch (e) {
     console.warn(e)
   }
@@ -103,6 +117,7 @@ function menu() {
   })
   return Menu.buildFromTemplate([
     { label: '奈美西斯 · 曜影', enabled: false },
+    closetMenu(),
     ...partner.menus(),
     {
       label: '✦  展开荆棘华盖',
@@ -155,13 +170,76 @@ function updateMenu() {
   }
 }
 function bounds() {
-  area = screen.getPrimaryDisplay().workArea
-  win.setBounds({
-    ...area,
-    width: Math.min(680, area.width),
-    height: Math.min(460, area.height),
-  })
-  send({ kind: 'area', area })
+  const next = screen.getPrimaryDisplay().workArea
+  const target = layout(area, next, () => win.getBounds())
+  if (target === undefined) return
+  const initial = !area
+  area = next
+  if (target) win.setBounds(target, false)
+  if (!initial) send({ kind: 'area', area })
+}
+function closet(): Closet {
+  return {
+    look: { outfit: options.outfit, accessory: options.accessory },
+    outfits,
+    accessories: wardrobe.accessories,
+  }
+}
+function refreshOutfits(initial = false) {
+  const found = scanOutfits(
+    roots,
+    config,
+    (path) => !nativeImage.createFromPath(path).isEmpty(),
+  )
+  if (!initial && JSON.stringify(found) === JSON.stringify(outfits)) return
+  outfits = found
+  const look = selection(outfits, options)
+  if (initial) Object.assign(options, look)
+  else apply(look)
+}
+function choose(look: Partial<Look>) {
+  const next = selection(outfits, { ...closet().look, ...look })
+  if (next.outfit !== options.outfit || next.accessory !== options.accessory)
+    apply(next)
+}
+function watchOutfits() {
+  if (smoke) return
+  mkdirSync(personal, { recursive: true })
+  let timer: NodeJS.Timeout
+  for (const folder of roots)
+    try {
+      watch(folder, { recursive: true, persistent: false }, () => {
+        clearTimeout(timer)
+        timer = setTimeout(() => refreshOutfits(), 350)
+      }).on('error', () => console.warn('衣柜目录监听中断，可通过菜单刷新'))
+    } catch {
+      /* Manual refresh is also available. */
+    }
+}
+function closetMenu(): MenuItemConstructorOptions {
+  return {
+    label: '曜影衣柜',
+    submenu: [
+      { label: '发饰', enabled: false },
+      ...wardrobe.accessories.map((a) => ({
+        label: a.name_cn,
+        type: 'radio' as const,
+        checked: a.id === options.accessory,
+        click: () => choose({ accessory: a.id }),
+      })),
+      { type: 'separator' },
+      { label: '时装', enabled: false },
+      ...outfits.map((o) => ({
+        label: o.name,
+        type: 'radio' as const,
+        checked: o.id === options.outfit,
+        click: () => choose({ outfit: o.id }),
+      })),
+      { type: 'separator' },
+      { label: '打开时装目录…', click: () => void shell.openPath(personal) },
+      { label: '刷新衣柜', click: () => refreshOutfits() },
+    ],
+  }
 }
 async function start() {
   const icon = nativeImage.createFromPath(
@@ -194,6 +272,7 @@ async function start() {
     skipTransformProcessType: true,
   })
   mouse()
+  refreshOutfits(true)
   partner = companion(
     win,
     send,
@@ -205,6 +284,8 @@ async function start() {
       else if (cmd === 'cast_canopy') action('skill')
     },
     smoke,
+    closet,
+    choose,
   )
   tray = new Tray(icon.resize({ width: 18, height: 18 }))
   updateMenu()
@@ -213,7 +294,16 @@ async function start() {
   screen.on('display-metrics-changed', bounds)
   screen.on('display-removed', bounds)
   ipcMain.on('move', (_, x, y) => {
-    if (Number.isFinite(x) && Number.isFinite(y)) win.setPosition(x, y, false)
+    if (!Number.isFinite(x) || !Number.isFinite(y)) return
+    const cur = win.getBounds()
+    if (
+      (cur.x !== x || cur.y !== y) &&
+      x >= area.x &&
+      y >= area.y &&
+      x + cur.width <= area.x + area.width &&
+      y + cur.height <= area.y + area.height
+    )
+      win.setPosition(x, y, false)
   })
   ipcMain.on('hit', (_, active) => {
     hit = active
@@ -221,6 +311,7 @@ async function start() {
   })
   ipcMain.on('menu', () => menu().popup({ window: win }))
   ipcMain.on('ready', () => {
+    watchOutfits()
     win.showInactive()
     updateMenu()
     setInterval(tick, 500)
@@ -245,7 +336,15 @@ async function start() {
     if (info.level === 'error') console.error(info.message)
   })
   await win.loadFile(join(root, 'src/index.html'))
-  send({ kind: 'init', zones, state: partner.state(), area, config, options })
+  send({
+    kind: 'init',
+    closet: closet(),
+    zones,
+    state: partner.state(),
+    area,
+    config,
+    options,
+  })
 }
 if (smoke) setTimeout(() => app.exit(1), 20000)
 if (!smoke && !app.requestSingleInstanceLock()) app.quit()
@@ -319,8 +418,32 @@ async function runSmoke() {
   mouseEvent('mouseDown')
   mouseEvent('mouseUp')
   await expect('skill_canopy')
-  await js("change('walk',1000)")
+  const stable = win.getBounds()
+  for (let i = 0; i < 12; i++) {
+    bounds()
+    send({ kind: 'area', area: { ...area } })
+  }
+  await wait(100)
+  if (
+    !sameRect(stable, win.getBounds()) ||
+    !(await js('Number.isFinite(originX)&&Number.isFinite(originY)'))
+  )
+    throw Error('display reset')
+  choose({ accessory: 'thorn_crown' })
+  await wait(250)
+  if (!(await js("ornament?.id==='thorn_crown'&&images.has(ornament.file)")))
+    throw Error('crown')
+  await js("dir=-1;change('walk',2200)")
   await expect('walk')
+  const seen = new Set<string>()
+  for (let i = 0; i < 24 && seen.size < 4; i++) {
+    const frame = await js('currentFile')
+    if (config.states.walk.frames.includes(frame)) seen.add(frame)
+    await wait(45)
+  }
+  if (!config.states.walk.frames.every((f) => seen.has(f)))
+    throw Error('walk cycle: ' + [...seen])
+  console.log('ok stable display, crown, four walk frames')
   await js('lastInteraction=performance.now()-181000')
   await expect('sleep')
   timer(25)
@@ -360,6 +483,16 @@ async function runSmoke() {
   )
   await wait(250)
   if (partner.state().volume !== 39) throw Error('settings save failed')
+  await inspect(
+    "document.querySelector('#wardrobeTab').click();document.querySelectorAll('#accessories button')[2].click()",
+  )
+  await wait(450)
+  if (
+    options.accessory !== 'gothic_cat_ears' ||
+    !(await js("ornament.id==='gothic_cat_ears'&&images.has(ornament.file)"))
+  )
+    throw Error('wardrobe panel')
+  choose({ accessory: 'none' })
   settings.close()
   await wait(150)
   partner.panel('chat')
@@ -378,5 +511,34 @@ async function runSmoke() {
   if (!(await js("bubble.textContent.includes('伴侣设置')")))
     throw Error('offline notice')
   console.log('ok settings, volume, chat, offline notice')
+  // Use a supplied sprite as a partial pack to exercise real file decoding.
+  const tmp = mkdtempSync(join(app.getPath('temp'), 'dawn-smoke-'))
+  try {
+    const folder = join(tmp, 'partial', 'sprites')
+    mkdirSync(folder, { recursive: true })
+    copyFileSync(
+      join(root, 'assets/sprites/happy.png'),
+      join(folder, 'idle_open.png'),
+    )
+    roots.push(tmp)
+    refreshOutfits()
+    const url = outfits.find((o) => o.id === 'partial')?.frames[
+      'sprites/idle_open.png'
+    ]
+    choose({ outfit: 'partial' })
+    await js("change('idle')")
+    await wait(350)
+    if (!url || (await js('currentFile')) !== url) throw Error('outfit texture')
+    await js("change('hold_hand',1000)")
+    await wait(160)
+    if ((await js('currentFile')) !== 'sprites/hold_hand.png')
+      throw Error('missing frame')
+  } finally {
+    roots.pop()
+    rmSync(tmp, { recursive: true, force: true })
+  }
+  refreshOutfits()
+  if (options.outfit !== wardrobe.default_outfit) throw Error('removed outfit')
+  console.log('ok wardrobe panel, custom sprite and missing frame')
   app.exit(0)
 }

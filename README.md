@@ -4,6 +4,8 @@
 
 ## 启动
 
+本机可双击 [macOS 安装镜像](release/奈美西斯·曜影-4.0.0-arm64.dmg)，把桌宠拖入右侧「应用程序」，推出镜像后从「应用程序」启动。如果已经从开发目录运行，请先从菜单栏退出旧实例。此镜像适用于 Apple 芯片和 macOS 13 及以上版本。
+
 本机双击 [奈美西斯·曜影.app](release/奈美西斯·曜影.app)。角色出现在主屏幕右下方，菜单栏头像可以控制显示、隐藏与退出。当前构建用于 Apple 芯片 Mac，使用本地签名，未做发行公证。应用包不提交 Git。
 
 从源码启动需 Node.js 22.12+ 和 npm。首次在项目根目录执行 `npm ci && npm start`，需联网下载 Electron。日后用 `npm start`。Windows 可分行执行上述命令，使用系统托盘菜单。当前在 macOS 测试，Windows 未实测。
@@ -46,6 +48,7 @@
 
 - `npm run check` 编译并检查 14 个状态、20 张基础 PNG、2 张发饰、窗口定位、步态与换装、热区、连击、隐私拦截、语音静默、接口请求格式、记忆与回复解析。
 - `npm run smoke` 打开临时窗口，模拟点击、拖拽与计时，验证四帧步态、发饰、临时时装包缺帧与卸载、设置、聊天和离线提示。测试加速部分状态，不使用真实模型或桌面截图。
+- `npm run package:dmg` 在 Mac 上独立构建拖放式安装镜像和 SHA-256 校验文件。需要 Python 3、Swift 和 macOS 构建工具，首次会在 release 下创建虚拟环境并安装 dmgbuild。发布到 release 前会挂载验证布局、复制应用、推出镜像并测试签名和启动。此命令不会安装或替换运行中的应用。
 - `npm run package:mac` 用本机 Electron 构建并签名，替换 release 下的同名应用。修改代码或素材后需重新构建。视频与概念图不参与运行。
 
 具体设计见 [V4 任务单](CODEX_TASK_V4_AND_BUGFIX.md)、[V3 交接文档](V3_INTERACTION_VOICE_VISION_HANDOFF.md) 和 [智能模式设计](AI_MODE_DESIGN_FOR_CODEX.md)。

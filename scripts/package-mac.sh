@@ -2,7 +2,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 name='奈美西斯·曜影'
-target="release/$name.app"
+target="${APP_OUTPUT_DIR:-release}/$name.app"
 mkdir -p release
 stage=$(mktemp -d release/build.XXXXXX)
 trap 'rm -rf "$stage"' EXIT

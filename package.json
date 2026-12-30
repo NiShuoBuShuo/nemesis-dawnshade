@@ -1,12 +1,13 @@
 {
   "name": "nemesis-dawnshade",
   "productName": "奈美西斯·曜影",
-  "version": "4.0.0",
+  "version": "4.1.0",
   "private": true,
   "main": "dist/main.js",
   "scripts": {
+    "build": "tsc",
     "check": "tsc && node --test tests/*.cjs",
-    "start": "npm run check && electron .",
+    "start": "test -f dist/main.js || npm run build; electron .",
     "smoke": "npm run check && electron . --smoke",
     "package:mac": "npm run check && bash scripts/package-mac.sh",
     "package:dmg": "npm run check && bash scripts/package-dmg.sh"

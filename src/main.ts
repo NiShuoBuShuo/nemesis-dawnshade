@@ -1,6 +1,15 @@
 import { layout, sameRect } from './windowLayout'
 import { scanOutfits, wardrobe, selection } from './wardrobe'
-import { mkdirSync, watch, copyFileSync, mkdtempSync, rmSync } from 'node:fs'
+import {
+  mkdirSync,
+  watch,
+  copyFileSync,
+  mkdtempSync,
+  rmSync,
+  openSync,
+  readSync,
+  closeSync,
+} from 'node:fs'
 import { companion, zones } from './companion'
 let partner: ReturnType<typeof companion>
 import {
@@ -185,12 +194,26 @@ function closet(): Closet {
     accessories: wardrobe.accessories,
   }
 }
+const PNG_SIG = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10])
+function isPng(path: string) {
+  let fd = -1
+  try {
+    fd = openSync(path, 'r')
+    const head = Buffer.alloc(24)
+    return (
+      readSync(fd, head, 0, 24, 0) === 24 &&
+      head.subarray(0, 8).equals(PNG_SIG) &&
+      head.readUInt32BE(16) > 0 &&
+      head.readUInt32BE(20) > 0
+    )
+  } catch {
+    return false
+  } finally {
+    if (fd >= 0) closeSync(fd)
+  }
+}
 function refreshOutfits(initial = false) {
-  const found = scanOutfits(
-    roots,
-    config,
-    (path) => !nativeImage.createFromPath(path).isEmpty(),
-  )
+  const found = scanOutfits(roots, config, isPng)
   if (!initial && JSON.stringify(found) === JSON.stringify(outfits)) return
   outfits = found
   const look = selection(outfits, options)

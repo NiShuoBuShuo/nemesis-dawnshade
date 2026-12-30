@@ -7,18 +7,40 @@ const random = (a: number, b: number) => a + Math.random() * (b - a)
 const wave = (t: number, ms: number) => Math.sin((t * 2 * Math.PI) / ms)
 const pick = (lines: string[]) =>
   lines[Math.floor(Math.random() * lines.length)]
+const MASK_SIZE = 128
 const images = new Map<string, HTMLImageElement>()
 const masks = new Map<string, Uint8ClampedArray>()
-async function load(file: string) {
-  const img = new Image()
-  img.src = file.startsWith('file:') ? file : '../assets/' + file
-  await img.decode()
-  const layer = document.createElement('canvas')
-  layer.width = layer.height = 512
-  const g = layer.getContext('2d')!
-  g.drawImage(img, 0, 0, 512, 512)
-  masks.set(file, g.getImageData(0, 0, 512, 512).data)
-  images.set(file, img)
+const loading = new Map<string, Promise<void>>()
+let maskCtx: CanvasRenderingContext2D | undefined
+function maskFor(file: string) {
+  let data = masks.get(file)
+  if (data) return data
+  const img = images.get(file)
+  if (!img) return undefined
+  if (!maskCtx) {
+    const layer = document.createElement('canvas')
+    layer.width = layer.height = MASK_SIZE
+    maskCtx = layer.getContext('2d', { willReadFrequently: true })!
+  }
+  maskCtx.clearRect(0, 0, MASK_SIZE, MASK_SIZE)
+  maskCtx.drawImage(img, 0, 0, MASK_SIZE, MASK_SIZE)
+  data = maskCtx.getImageData(0, 0, MASK_SIZE, MASK_SIZE).data
+  masks.set(file, data)
+  return data
+}
+function load(file: string) {
+  if (images.has(file)) return Promise.resolve()
+  let task = loading.get(file)
+  if (!task) {
+    task = (async () => {
+      const img = new Image()
+      img.src = file.startsWith('file:') ? file : '../assets/' + file
+      await img.decode()
+      images.set(file, img)
+    })().finally(() => loading.delete(file))
+    loading.set(file, task)
+  }
+  return task
 }
 let wornFrames: Record<string, string> = {},
   ornament: Accessory | undefined
@@ -30,10 +52,12 @@ async function dress(value: Closet, celebrate: boolean) {
   const next =
     value.outfits.find((o) => o.id === value.look.outfit)?.frames ?? {}
   const item = value.accessories.find((a) => a.id === value.look.accessory)
-  const files = Object.values(next)
-  if (item?.file) files.push(item.file)
+  const firstKey = config ? config.states.idle.frames[0] : 'sprites/idle_open.png'
+  const urgent: string[] = []
+  if (next[firstKey]) urgent.push(next[firstKey])
+  if (item?.file) urgent.push(item.file)
   await Promise.all(
-    files.map(async (file) => {
+    urgent.map(async (file) => {
       if (!images.has(file))
         try {
           await load(file)
@@ -46,6 +70,9 @@ async function dress(value: Closet, celebrate: boolean) {
   pruneTextures = true
   wornFrames = next
   ornament = item
+  const rest = Object.values(next).filter((file) => !images.has(file))
+  if (rest.length)
+    void Promise.all(rest.map((file) => load(file).catch(() => {})))
   if (celebrate) {
     flashAt = performance.now()
     for (let i = 0; i < 20; i++)
@@ -523,12 +550,13 @@ function updateHit() {
     x: (cursor.x - originX) * d,
     y: (cursor.y - originY) * d,
   })
-  const u = Math.floor((point.x * 512) / size),
-    v = Math.floor((point.y * 512) / size)
-  const alpha =
-    u >= 0 && v >= 0 && u < 512 && v < 512
-      ? masks.get(file)![(v * 512 + u) * 4 + 3]
-      : 0
+  const u = Math.floor((point.x * MASK_SIZE) / size),
+    v = Math.floor((point.y * MASK_SIZE) / size)
+  const mask =
+    u >= 0 && v >= 0 && u < MASK_SIZE && v < MASK_SIZE
+      ? maskFor(file)
+      : undefined
+  const alpha = mask ? mask[(v * MASK_SIZE + u) * 4 + 3] : 0
   selected = locate(zones, point.x / size, point.y / size, alpha)
   const overStar =
     !star.hidden &&
@@ -667,7 +695,8 @@ function draw(t: number) {
     )
     ctx.translate(cx, cy - size * 0.49 - lift)
     ctx.rotate((t * r.rotate_deg_per_sec * Math.PI) / 180000)
-    ctx.drawImage(images.get(r.file)!, -width / 2, -width / 2, width, width)
+    const ringImg = images.get(r.file)
+    if (ringImg) ctx.drawImage(ringImg, -width / 2, -width / 2, width, width)
     ctx.restore()
   }
   ctx.save()
@@ -676,7 +705,9 @@ function draw(t: number) {
   ctx.scale(sx, sy)
   ctx.translate(-size / 2, -size / 2)
   file = dressedFrame(file, wornFrames, (url) => images.has(url))
-  ctx.drawImage(images.get(file)!, 0, 0, size, size)
+  const spriteImg =
+    images.get(file) ?? images.get(config.states.idle.frames[0])
+  if (spriteImg) ctx.drawImage(spriteImg, 0, 0, size, size)
   const at = placement(ornament, pose, size)
   if (at) {
     const img = images.get(at.file)
@@ -770,13 +801,20 @@ api.listen(async (e) => {
       gold: theme.accent_gold,
     }))
       bubble.style.setProperty('--' + name, value)
-    await Promise.all(
-      [
-        ...Object.values(config.states).flatMap((s) => s.frames),
-        config.vfx.thorns_ring.file,
-      ].map(load),
+    const firstFrame = config.states.idle.frames[0]
+    const activeOutfit = e.closet.outfits.find(
+      (o) => o.id === e.closet.look.outfit,
     )
-    await dress(e.closet, false)
+    const activeAcc = e.closet.accessories.find(
+      (a) => a.id === e.closet.look.accessory,
+    )
+    const initialFiles = [firstFrame]
+    if (activeOutfit?.frames[firstFrame])
+      initialFiles.push(activeOutfit.frames[firstFrame])
+    if (activeAcc?.file) initialFiles.push(activeAcc.file)
+    await Promise.all(initialFiles.map((f) => load(f).catch(() => {})))
+    wornFrames = activeOutfit?.frames ?? {}
+    ornament = activeAcc
     x = right() - 36
     y = ground()
     interact()
@@ -785,6 +823,12 @@ api.listen(async (e) => {
     draw(performance.now())
     api.ready()
     requestAnimationFrame(frame)
+    const restFiles = [
+      ...Object.values(config.states).flatMap((s) => s.frames),
+      config.vfx.thorns_ring.file,
+      ...Object.values(wornFrames),
+    ].filter((f) => !images.has(f))
+    void Promise.all(restFiles.map((f) => load(f).catch(() => {})))
   } else if (!config) return
   else if (e.kind === 'state') {
     state = e.state

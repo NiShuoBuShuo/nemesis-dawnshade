@@ -149,7 +149,16 @@ async function renderCloset(value: Closet) {
     )
   document
     .querySelector('#outfits')!
-    .replaceChildren(...outfits.map((o) => button('outfit', o.id, o.name)))
+    .replaceChildren(
+      ...outfits.map((o) =>
+        button(
+          'outfit',
+          o.id,
+          o.name,
+          o.frames['sprites/idle_open.png'] || base,
+        ),
+      ),
+    )
   const at = placement(
     accessories.find((a) => a.id === look.accessory),
     'idle',

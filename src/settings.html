@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="zh-CN">
+  <meta charset="utf-8" />
+  <meta
+    http-equiv="Content-Security-Policy"
+    content="default-src 'self'; object-src 'none'; form-action 'none'"
+  />
+  <title>曜影 · 伴侣设置</title
+  ><link rel="stylesheet" href="panel.css" />
+  <header>
+    <img src="../assets/ui/app_icon.png" alt="" />
+    <div>
+      <small>DAWNSHADE　 /　 03</small>
+      <h1>曜影 · 伴侣设置</h1>
+    </div>
+  </header>
+  <nav>
+    <button>智能对话</button><button>原声语音</button><button>屏幕感知</button
+    ><button>记忆</button>
+  </nav>
+  <main>
+    <section>
+      <label><input type="checkbox" id="enabled" />启用智能伴侣</label>
+      <p>
+        开启后，消息与触碰提示将发送给选定的模型。关闭后仍可使用本地动作和独立语音服务。
+      </p>
+      <label>服务预设<select id="provider"></select></label>
+      <label>接口根地址<input id="base" /></label>
+      <label>模型名称<input id="model" /></label>
+      <label
+        >API Key<input
+          id="secret"
+          type="password"
+          autocomplete="off"
+          placeholder="仅本机服务可留空"
+      /></label>
+      <label><input type="checkbox" id="forget" />移除原密钥</label>
+      <p>更换接口地址后需重新填写密钥。测试只发送一条测试消息。</p>
+      <button id="test">测试连接</button
+      ><label><input type="checkbox" id="debug" />显示热区调试线框</label>
+    </section>
+    <section hidden>
+      <label><input type="checkbox" id="voice" />开启原声语音</label>
+      <label
+        >音量<input
+          type="range"
+          min="0"
+          max="100"
+          id="volume" /><output></output
+      ></label>
+      <p>
+        固定互动只播放对应的游戏原声切片。智能回复可选用克隆服务，需提供 5–10
+        秒角色原版干声。缺少素材或连接失败时保持静音。
+      </p>
+      <label
+        >克隆服务<select id="engine">
+          <option value="off">关闭</option>
+          <option value="gpt">GPT-SoVITS</option>
+          <option value="fish">Fish Speech</option>
+          <option value="cosy">CosyVoice</option>
+        </select></label
+      >
+      <label
+        >完整接口地址<input
+          id="endpoint"
+          placeholder="http://127.0.0.1:9880/tts"
+      /></label>
+      <label
+        >参考音频<input
+          id="reference"
+          placeholder="已获授权的干声 WAV 绝对路径"
+      /></label>
+      <label
+        >参考文字<input id="transcript" placeholder="参考音频的准确台词"
+      /></label>
+      <label>CosyVoice Hz<input id="rate" type="number" /></label>
+      <p>
+        GPT-SoVITS 接收服务端路径，Fish 和 CosyVoice 会收到本地 WAV
+        文件。只使用可信服务。
+      </p>
+    </section>
+    <section hidden>
+      <label
+        ><input
+          id="title"
+          type="checkbox"
+        />L1　对话时附带应用名称和窗口标题</label
+      >
+      <p>
+        仅限
+        macOS。需要自动化与辅助功能权限。若标题无法读取或命中保护名单，将省略上下文。
+      </p>
+      <label><input id="vision" type="checkbox" />L2　允许手动查看主屏幕</label>
+      <p>
+        仅在点对话框的眼睛按钮时，将主屏幕画面发送给所选模型。需要屏幕录制权限和支持图片的模型。画面在内存中压缩，不写入本地历史。
+      </p>
+      <p class="warning">
+        保护名单只检查前台窗口。其他可见窗口、通知仍可能出现在截图里，发送前请先遮挡敏感信息。远程服务的数据留存取决于该服务。
+      </p>
+      <h3>内置保护名单</h3>
+      <p id="blocked"></p>
+      <label
+        >额外关键词<textarea
+          rows="3"
+          id="blacklist"
+          placeholder="用逗号或换行分隔"
+        ></textarea>
+      </label>
+    </section>
+    <section hidden>
+      <h3>曜影笔记本</h3>
+      <p>最多 8 条偏好存于本机。最近 12 轮文字对话仅保留在内存中。</p>
+      <div id="notes"></div>
+      <details>
+        <summary>最近 10 轮文字对话</summary>
+        <div id="history"></div>
+      </details>
+      <button id="clear">清空笔记与对话</button>
+    </section>
+  </main>
+  <footer>
+    <span role="status"></span><button id="save">保存设置</button>
+  </footer>
+  <script src="../dist/panel.js"></script>
+</html>

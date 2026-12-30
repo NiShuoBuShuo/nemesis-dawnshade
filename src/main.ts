@@ -1,3 +1,5 @@
+import { companion, zones } from './companion'
+let partner: ReturnType<typeof companion>
 import {
   app,
   BrowserWindow,
@@ -101,6 +103,7 @@ function menu() {
   })
   return Menu.buildFromTemplate([
     { label: '奈美西斯 · 曜影', enabled: false },
+    ...partner.menus(),
     {
       label: '✦  展开荆棘华盖',
       click: () => {
@@ -177,6 +180,7 @@ async function start() {
     skipTaskbar: true,
     icon,
     webPreferences: {
+      autoplayPolicy: 'no-user-gesture-required',
       backgroundThrottling: false,
       preload: join(__dirname, 'preload.js'),
       sandbox: true,
@@ -190,6 +194,18 @@ async function start() {
     skipTransformProcessType: true,
   })
   mouse()
+  partner = companion(
+    win,
+    send,
+    updateMenu,
+    (cmd) => {
+      if (cmd.startsWith('start_focus:')) timer(Number(cmd.split(':')[1]))
+      else if (cmd === 'stop_focus') timer(0)
+      else if (cmd === 'toggle_walk') apply({ roam: !options.roam })
+      else if (cmd === 'cast_canopy') action('skill')
+    },
+    smoke,
+  )
   tray = new Tray(icon.resize({ width: 18, height: 18 }))
   updateMenu()
   if (!mac) tray.on('click', () => tray.popUpContextMenu())
@@ -229,7 +245,7 @@ async function start() {
     if (info.level === 'error') console.error(info.message)
   })
   await win.loadFile(join(root, 'src/index.html'))
-  send({ kind: 'init', area, config, options })
+  send({ kind: 'init', zones, state: partner.state(), area, config, options })
 }
 if (smoke) setTimeout(() => app.exit(1), 20000)
 if (!smoke && !app.requestSingleInstanceLock()) app.quit()
@@ -283,7 +299,11 @@ async function runSmoke() {
   mouseEvent('mouseDown')
   mouseEvent('mouseUp')
   await wait(380)
-  await expect('happy')
+  await expect('poke_face')
+  await js('touch(zones[0]);touch(zones[0])')
+  await expect('shy_pout')
+  await js("change('idle')")
+  await wait(120)
   mouseEvent('mouseDown')
   await wait(30)
   mouseEvent('mouseMove', -90)
@@ -306,10 +326,7 @@ async function runSmoke() {
   timer(25)
   await expect('skill_canopy')
   await wait(500)
-  writeFileSync(
-    join(app.getPath('temp'), 'nemesis-smoke.png'),
-    (await win.webContents.capturePage()).toPNG(),
-  )
+
   deadline = Date.now() - 1
   tick()
   await expect('alert_focus')
@@ -317,5 +334,49 @@ async function runSmoke() {
   deadline = Date.now() - 1
   tick()
   if (phase) throw Error('timer failed to stop')
+  for (const name of [
+    'shy_pout',
+    'tickle_belly',
+    'tease_feet',
+    'hold_hand',
+    'thinking',
+  ] as const) {
+    await js("change('" + name + "',900)")
+    await expect(name)
+  }
+  partner.panel('volume')
+  await wait(850)
+  const settings = BrowserWindow.getAllWindows().find((w) => w !== win)!
+  const inspect = (source: string) =>
+    settings.webContents.executeJavaScript(source)
+  if (
+    !(await inspect(
+      "document.querySelector('#volume').offsetWidth>0 && !document.querySelector('#voice').checked && !document.querySelector('#vision').checked",
+    ))
+  )
+    throw Error('settings defaults')
+  await inspect(
+    "document.querySelector('#volume').value=39;document.querySelector('#save').click()",
+  )
+  await wait(250)
+  if (partner.state().volume !== 39) throw Error('settings save failed')
+  settings.close()
+  await wait(150)
+  partner.panel('chat')
+  await wait(700)
+  const chat = BrowserWindow.getAllWindows().find((w) => w !== win)!
+  if (
+    !(await chat.webContents.executeJavaScript(
+      "document.querySelector('#eye').disabled",
+    ))
+  )
+    throw Error('vision enabled')
+  await chat.webContents.executeJavaScript(
+    "document.querySelector('#message').value='test';document.forms[0].requestSubmit()",
+  )
+  await wait(350)
+  if (!(await js("bubble.textContent.includes('伴侣设置')")))
+    throw Error('offline notice')
+  console.log('ok settings, volume, chat, offline notice')
   app.exit(0)
 }

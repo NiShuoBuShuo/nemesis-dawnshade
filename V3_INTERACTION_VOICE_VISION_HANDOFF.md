@@ -21,30 +21,23 @@
 
 ---
 
-## 模块 B：贴合「奈美西斯·曜影」原声的语音系统（Voice & TTS Engine）
+## 模块 B：宁缺毋滥 · 仅原声语音系统（Authentic-Voice-Only）
 
-要在桌面端既实现**高度还原「奈美西斯·曜影」本人声线**，又能**念出 LLM 实时生成的任意对话**，推荐采用**三层无缝回退语音架构**（新增 `src/voiceService.ts`，主进程合成/读音频，渲染进程 `<audio>` 播放并驱动微动效）：
+> **核心红线**：绝不降级使用任何通用 TTS（禁止 macOS `say` / Web Speech / OpenAI 通用女声等会毁角色形象的音色）。未配置原声时默认保持**纯气泡文字 + 动作演出（静音）**。
 
-### 1. 三层语音引擎（按优先级自动路由）
-1. **Tier 1：本地原声切片库（离线零延迟，100% 原声）**
-   - 目录约定：`assets/voice_clips/<trigger>/`（例如 `head/`、`face/`、`drag/`、`skill_canopy/`、`greeting_morning/`），存放 `.wav` / `.mp3` 原声片段。
-   - 触发固定交互或智能模式离线回退时，若对应目录有音频文件则直接随机播放原声。
-2. **Tier 2：AI 原声克隆实时 TTS（智能模式灵魂，强烈推荐）**
-   - 对接本地或自建的开源零样本声音克隆 HTTP 服务（支持 **GPT-SoVITS API** / **Fish Speech API** / **CosyVoice API** 通用配置）。
-   - 用户只需在设置中指定：
-     - `tts_endpoint`（如本地 GPT-SoVITS 的 `/tts` 接口）
-     - `ref_audio_path`：一段 **5–10 秒清晰无背景音乐的「奈美西斯·曜影」原版干声 WAV**（可从本地展示视频或游戏语音包提取）
-     - `ref_text`：这段干声对应的文字内容
-   - LLM 每次返回 `reply` 文本后，主进程异步调用克隆 TTS 返回音频流，渲染进程播放的同时在气泡旁显示暗紫声波律动指示器。
-3. **Tier 3：开箱即用兜底 TTS（零部署门槛）**
-   - 若用户暂未部署本地克隆服务，支持一键切换：
-     - **OpenAI 兼容 `/audio/speech` TTS**（复用已有 API 配置）
-     - **macOS 原生 `say` / Web Speech API**（选择温柔中文女声如 `Tingting` / `Meijia`）
+新增 `src/voiceService.ts`，仅支持以下两种**还原角色原声**的发声通道：
 
-### 2. 音频体验与防呆细节
-- **队列打断（Interrupt）**：新对话或新点击语音触发时，立即优雅淡出/停止上一句语音，绝不出现多条声音叠在一起吵架。
-- **快捷控制**：菜单栏与右键菜单提供「语音开关（静音/开启）」与「音量滑块（0–100%）」。
-- **音频缓存**：对重复短台词按文本哈希做轻量 LRU 缓存（最多 30 条，存内存或临时目录），二次播放零延迟、零算力消耗。
+1. **通道 1：本地原声切片库（离线零延迟，100% 游戏原声）**
+   - 目录约定：`assets/voice_clips/<trigger>/`（例如 `head/`、`face/`、`drag/`、`skill_canopy/`、`greeting_morning/`），由用户自行放入从游戏提取的原版干声 `.wav` / `.mp3`。
+   - 触发对应交互时，仅当该目录存在原声文件才随机播放；无文件则安静展示气泡。
+2. **通道 2：原声克隆实时 TTS（智能模式可选，默认关闭）**
+   - 仅在用户主动开启并配置了开源零样本声音克隆接口（**GPT-SoVITS / Fish Speech / CosyVoice**）及「奈美西斯·曜影」5–10 秒原版参考干声（`ref_audio_path` + `ref_text`）后启用。
+   - 若克隆服务离线、超时或未配置，**直接静默失败，只显示气泡文字，绝不回退任何通用系统语音**。
+
+### 音频体验与防呆细节
+- **默认静音**：首次启动语音功能默认关闭（`voice_enabled: false`），等用户放好原声切片或接好克隆服务后再打开。
+- **队列打断（Interrupt）**：新语音触发时立即优雅停止上一句语音，避免叠音。
+- **快捷控制**：菜单栏与右键菜单提供「原声语音开关」与「音量滑块（0–100%）」，短文本支持内存缓存。
 
 ---
 
@@ -82,9 +75,9 @@
 
 请严格阅读 V3_INTERACTION_VOICE_VISION_HANDOFF.md 与 assets/hitboxes.json，在不破坏现有 V1/V2 功能与打包脚本的前提下实现以下 3 个模块：
 1. 【分部位精准触控反馈】：读取 assets/hitboxes.json，在渲染层实现基于像素 Alpha 过滤、支持左右镜像坐标换算与优先级排序的 9 部位命中检测（头、脸、手、胸、肚子、腿、脚、洋伞）。支持 10 秒内同部位连击触发 streak_action；经典模式播本地部位台词，智能模式可将部位提示传给 aiService 生成鲜活回应，并增加可选的「热区调试线框」开关。
-2. 【三层语音系统 src/voiceService.ts】：实现「本地原声切片目录 assets/voice_clips/<trigger>/ -> AI 声音克隆 TTS HTTP 接口（兼容 GPT-SoVITS / Fish Speech / CosyVoice，支持配置 endpoint、ref_audio 路径与 ref_text）-> 兜底 TTS（OpenAI /audio/speech 或系统语音）」三层自动回退；支持新语音自动打断旧语音、短文本缓存、静音/音量控制与气泡声波指示器。
+2. 【宁缺毋滥 · 仅原声语音系统 src/voiceService.ts】：仅支持「本地游戏原声切片目录 assets/voice_clips/<trigger>/」与「用户自配的原声克隆 TTS HTTP 接口（兼容 GPT-SoVITS / Fish Speech / CosyVoice，需填 endpoint、ref_audio 与 ref_text）」；严禁回退 macOS 系统语音、Web Speech 或 OpenAI 通用 TTS，未配置原声或服务不可用时默认静音仅显示气泡文字；支持新语音打断旧语音与音量控制。
 3. 【隐私优先的两级屏幕感知 src/screenContext.ts】：
    - L1：在 macOS 通过 osascript 获取前台应用名与窗口标题，作为轻量上下文注入对话（零截屏）；
    - L2：默认关闭，在设置面板提供显式开关与隐私黑名单（密码管理器/聊天/邮件/银行等自动拦截）；输入框旁增加「看看我的屏幕」手动视觉按钮，使用 Electron desktopCapturer 内存截屏缩放为 <=1024px JPEG Base64 发给多模态模型，绝不将截图写入硬盘。
-4. 在设置窗口中分组整合 LLM / 语音 TTS / 屏幕感知设置项，补充对应单元测试（热区坐标与镜像命中测试、连击升级测试、隐私黑名单拦截测试、语音降级路由测试），并运行 npm run check 确保全部通过。
+4. 在设置窗口中分组整合 LLM / 原声语音 / 屏幕感知设置项，补充对应单元测试（热区坐标与镜像命中测试、连击升级测试、隐私黑名单拦截测试、无原声静默不降级测试），并运行 npm run check 确保全部通过。
 ```

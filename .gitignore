@@ -9,3 +9,4 @@ release/
 ai-config.json
 ai-memory.json
 settings.json
+assets/voice_clips/*/

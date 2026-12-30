@@ -68,9 +68,105 @@ function interact() {
   lastInteraction = performance.now()
   schedule(lastInteraction)
 }
-function say(key: Dialogue, ms = 3600) {
-  bubble.querySelector('span')!.textContent = pick(config.dialogues[key])
+let zones: Zone[] = [],
+  state: PublicState
+const streak = new Streak()
+let recentDrags: number[] = []
+let selected: Zone | undefined, pressedZone: Zone | undefined
+let audio: HTMLAudioElement | undefined,
+  sequence = 0,
+  ringUntil = 0
+const star = document.querySelector<HTMLButtonElement>('#star')!
+star.onclick = () => api.panel('chat')
+function stopAudio() {
+  sequence++
+  if (audio) {
+    audio.pause()
+    URL.revokeObjectURL(audio.src)
+    audio = undefined
+  }
+  bubble.classList.remove('playing')
+}
+async function line(text: string, ms: number, trigger?: string) {
+  stopAudio()
+  const id = sequence
+  bubble.querySelector('span')!.textContent = text
   shownUntil = performance.now() + ms
+  if (!state.voice || !state.volume) return
+  if (trigger === undefined) {
+    void api.request('stopVoice')
+    return
+  }
+  try {
+    const bytes = await api.request('speak', { trigger, text })
+    if (!bytes || id !== sequence) return
+    const player = (audio = new Audio(
+      URL.createObjectURL(
+        new Blob([bytes], {
+          type: bytes[0] === 82 ? 'audio/wav' : 'audio/mpeg',
+        }),
+      ),
+    ))
+    player.volume = state.volume / 100
+    player.onended = player.onerror = () => {
+      if (id === sequence) stopAudio()
+    }
+    await player.play()
+    if (id === sequence) {
+      bubble.classList.add('playing')
+      shownUntil = Math.max(
+        shownUntil,
+        performance.now() + player.duration * 1000,
+      )
+    }
+  } catch {
+    if (id === sequence) stopAudio()
+  }
+}
+function say(key: Dialogue, ms = 3600) {
+  void line(
+    pick(config.dialogues[key]),
+    ms,
+    key === 'drag_start' ? 'drag' : key,
+  )
+  if (key === 'focus_break') eventReply('focus_completed', 1)
+}
+function answer(turn: Turn) {
+  if (!press && pose !== 'fall_glide') {
+    const action =
+      turn.command === 'cast_canopy'
+        ? 'skill_canopy'
+        : turn.action === 'walk' && (!opt.roam || focusing)
+          ? 'idle'
+          : turn.action
+    change(action, action === 'sleep' ? 0 : 3600, turn.particles)
+    if (turn.vfx === 'thorns_ring') ringUntil = performance.now() + 3600
+  }
+  void line(turn.reply, Math.max(4800, turn.reply.length * 135), '')
+}
+async function eventReply(id: string, count: number) {
+  if (!state.enabled) return
+  const n = sequence
+  const turn = await api.request('event', { id, count })
+  if (turn && sequence === n && !press && pose !== 'fall_glide') answer(turn)
+}
+function touch(
+  zone: Zone | undefined,
+  feedback = streak.touch(zone, performance.now()),
+) {
+  if (!zone || !feedback) {
+    happy()
+    return
+  }
+  if (pose === 'fall_glide') y = ground()
+  const sprite = config.states[feedback.action]
+  change(
+    feedback.action,
+    'duration_ms' in sprite ? sprite.duration_ms : 2500,
+    zone.particles,
+  )
+  void line(pick(zone.local_dialogues), 3600, zone.id)
+  void eventReply(zone.id, feedback.count)
 }
 function greet() {
   const hour = new Date().getHours()
@@ -83,7 +179,7 @@ function greet() {
     5000,
   )
 }
-function change(next: Pose, ms = 0) {
+function change(next: Pose, ms = 0, particle?: string) {
   const t = performance.now()
   pose = next
   document.body.dataset.pose = pose
@@ -98,9 +194,16 @@ function change(next: Pose, ms = 0) {
       y = ground()
     }
   }
-  if (next === 'happy' || next === 'skill_canopy') {
+  if (
+    particle !== 'none' &&
+    (particle || next === 'happy' || next === 'skill_canopy')
+  ) {
     const n = next === 'happy' ? Math.floor(random(6, 11)) : 16
-    const types = config.states[next].particles
+    const types = particle
+      ? [particle]
+      : next === 'skill_canopy'
+        ? config.states.skill_canopy.particles
+        : config.states.happy.particles
     for (let i = 0; i < n; i++)
       particles.push({
         t: t + random(0, 400),
@@ -123,6 +226,11 @@ function skill() {
   say('skill_canopy')
 }
 function release() {
+  const now = performance.now()
+  if (pose === 'drag') {
+    recentDrags = recentDrags.filter((t) => now - t < 10000)
+    recentDrags.push(now)
+  }
   press = undefined
   if (ground() - y > 40) {
     vy = 0
@@ -132,6 +240,13 @@ function release() {
   } else {
     y = ground()
     change('idle')
+    checkDrags()
+  }
+}
+function checkDrags() {
+  if (recentDrags.length >= 3) {
+    recentDrags = []
+    void eventReply('drag_repeated', 3)
   }
 }
 function pointer(px: number, py: number) {
@@ -172,12 +287,18 @@ function pointer(px: number, py: number) {
     previousStroke = t
     if (strokes >= 2) {
       strokes = 0
-      happy()
+      touch(zones.find((z) => z.id === 'head'))
     }
   }
 }
 window.onpointerdown = (e) => {
-  if (!hit || opt.pass) return
+  if (e.target === star || !hit || opt.pass) return
+  cursor = { x: e.screenX, y: e.screenY }
+  updateHit()
+  if (!hit) return
+  pressedZone = selected
+  stopAudio()
+  if (state.voice) void api.request('stopVoice')
   interact()
   waking = pose === 'sleep'
   if (waking) {
@@ -204,20 +325,27 @@ window.onpointerup = (e) => {
   if (!press || e.button !== 0) return
   interact()
   if (pose === 'drag') {
+    streak.touch(undefined, performance.now())
+    lastClick = -1000
     release()
     return
   }
   press = undefined
   if (waking) return
   const t = performance.now()
+  const zone = pressedZone
+  const feedback = streak.touch(zone, t)
+  // Keep the classic double-click unless it reaches a zone-specific threshold.
   if (t - lastClick < 320) {
     clearTimeout(clickTimer)
     lastClick = -1000
-    skill()
+    if (zone && feedback && feedback.count >= zone.streak_threshold)
+      touch(zone, feedback)
+    else skill()
   } else {
     lastClick = t
     clickTimer = window.setTimeout(() => {
-      if (!press) happy()
+      if (!press) touch(zone, feedback)
     }, 320)
   }
 }
@@ -248,6 +376,7 @@ function advance(t: number, dt: number) {
       y = ground()
       landed = t
       change('idle')
+      checkDrags()
     }
     limit()
     return
@@ -276,8 +405,11 @@ function advance(t: number, dt: number) {
   } else if (pose === 'idle' && t >= nextAI) {
     schedule(t)
     const r = Math.random()
-    if (r >= 0.9) greet()
-    else if (r >= 0.6 && opt.roam) {
+    if (r >= 0.9) {
+      greet()
+      const hour = new Date().getHours()
+      if (hour >= 23 || hour < 5) void eventReply('late_night_care', 1)
+    } else if (r >= 0.6 && opt.roam) {
       dir = Math.random() < 0.5 ? -1 : 1
       change('walk', random(2500, 6300))
     }
@@ -303,7 +435,11 @@ function effects(t: number, cx: number, cy: number, size: number) {
     ctx.globalAlpha = Math.sin(Math.PI * u)
     ctx.shadowBlur = 7
     ctx.shadowColor = '#af72ff'
-    if (p.kind === 'white_petal') {
+    if (p.kind === 'sleep_zzz') {
+      ctx.fillStyle = '#fff'
+      ctx.font = '16px serif'
+      ctx.fillText('z', 0, 0)
+    } else if (p.kind === 'white_petal') {
       ctx.fillStyle = 'white'
       ctx.beginPath()
       ctx.ellipse(0, 0, 2.5, 5, 0, 0, 7)
@@ -344,14 +480,18 @@ function updateHit() {
   })
   const u = Math.floor((point.x * 512) / size),
     v = Math.floor((point.y * 512) / size)
-  const active =
-    !!press ||
-    (!opt.pass &&
-      u >= 0 &&
-      u < 512 &&
-      v >= 0 &&
-      v < 512 &&
-      masks.get(file)![(v * 512 + u) * 4 + 3] > 0)
+  const alpha =
+    u >= 0 && v >= 0 && u < 512 && v < 512
+      ? masks.get(file)![(v * 512 + u) * 4 + 3]
+      : 0
+  selected = locate(zones, point.x / size, point.y / size, alpha)
+  const overStar =
+    !star.hidden &&
+    Math.hypot(
+      cursor.x - originX - star.offsetLeft - 15,
+      cursor.y - originY - star.offsetTop - 15,
+    ) < 15
+  const active = !!press || (!opt.pass && (alpha > 20 || overStar))
   if (active !== hit) {
     hit = active
     api.hit(hit)
@@ -390,6 +530,31 @@ function draw(t: number) {
     sx = 1,
     sy = 1
   switch (pose) {
+    case 'shy_pout':
+    case 'poke_face': {
+      const m = s[pose].motion,
+        w = wave(a, m.period_ms)
+      angle = m.tilt_deg * w
+      lift = m.amplitude_y_px * w
+      break
+    }
+    case 'tease_feet':
+    case 'tickle_belly': {
+      const m = s[pose].motion
+      lift =
+        m.hop_height_px *
+        Math.abs(wave(a, 2 * m.period_ms)) *
+        Math.exp(-a / 1500)
+      break
+    }
+    case 'thinking':
+    case 'hold_hand': {
+      const m = s[pose].motion,
+        w = wave(a, m.period_ms)
+      lift = m.amplitude_y_px * w
+      sy += m.scale_y_amp * w
+      break
+    }
     case 'idle': {
       const m = s.idle.motion,
         w = wave(a, m.period_ms)
@@ -442,7 +607,7 @@ function draw(t: number) {
         wave(a, s.alert_focus.motion.period_ms)
       angle = 1.8 * wave(a, 2400)
   }
-  if (pose === 'skill_canopy' || focusing) {
+  if (pose === 'skill_canopy' || focusing || t < ringUntil) {
     const r = config.vfx.thorns_ring
     const width =
       size *
@@ -451,7 +616,7 @@ function draw(t: number) {
           (0.5 + 0.5 * wave(t, r.pulse_period_ms)))
     ctx.save()
     ctx.globalAlpha = Math.max(
-      focusing ? 0.25 : 0,
+      t < ringUntil ? 0.85 : focusing ? 0.25 : 0,
       pose === 'skill_canopy' ? clamp(Math.min(a, until - t) / 400, 0, 1) : 0,
     )
     ctx.translate(cx, cy - size * 0.49 - lift)
@@ -465,6 +630,20 @@ function draw(t: number) {
   ctx.scale(sx, sy)
   ctx.translate(-size / 2, -size / 2)
   ctx.drawImage(images.get(file)!, 0, 0, size, size)
+  if (state.debug) {
+    ctx.lineWidth = 1
+    for (const z of zones) {
+      const r = z.rect
+      ctx.strokeStyle = z === selected ? '#ffe48f' : '#66f5ff'
+      ctx.strokeRect(r.x * size, r.y * size, r.w * size, r.h * size)
+    }
+  }
+  star.hidden =
+    opt.pass ||
+    !!press ||
+    Math.hypot(cursor.x - x, cursor.y - y + size / 2) > size * 0.83
+  star.style.left = clamp(cx + size * 0.37 - 15, 4, innerWidth - 34) + 'px'
+  star.style.top = clamp(cy - size * 0.81, 4, innerHeight - 34) + 'px'
   inverse = ctx.getTransform().inverse()
   currentFile = file
   updateHit()
@@ -498,6 +677,8 @@ function frame(t: number) {
 }
 api.listen(async (e) => {
   if (e.kind === 'init') {
+    zones = e.zones
+    state = e.state
     config = e.config
     area = e.area
     opt = e.options
@@ -524,6 +705,18 @@ api.listen(async (e) => {
     api.ready()
     requestAnimationFrame(frame)
   } else if (!config) return
+  else if (e.kind === 'state') {
+    state = e.state
+    if (!state.voice || !state.volume) stopAudio()
+    else if (audio) audio.volume = state.volume / 100
+  } else if (e.kind === 'thinking') {
+    interact()
+    if (!press && pose !== 'fall_glide') change('thinking', 24000)
+    void line('···', 24000)
+  } else if (e.kind === 'notice') {
+    if (pose === 'thinking') change('idle')
+    void line(e.text, 5200)
+  } else if (e.kind === 'answer') answer(e.turn)
   else if (e.kind === 'cursor') {
     if (!press) {
       pointer(e.x, e.y)

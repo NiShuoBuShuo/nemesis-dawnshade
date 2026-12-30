@@ -1,0 +1,165 @@
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  font:
+    14px/1.6 -apple-system,
+    'PingFang SC',
+    sans-serif;
+  color: #faf6ff;
+  background:
+    radial-gradient(ellipse at 94% -20%, #493363, transparent 55%), #181424;
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  color-scheme: dark;
+}
+header,
+nav,
+footer,
+label,
+form {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+header {
+  padding: 24px 30px 16px;
+}
+img {
+  width: 60px;
+}
+h1 {
+  font-size: 21px;
+  letter-spacing: 1px;
+  margin: 0;
+}
+small {
+  font: 11px monospace;
+  letter-spacing: 2px;
+  color: #e3c99b;
+}
+nav {
+  padding: 0 32px;
+  gap: 24px;
+  border-bottom: 1px solid #ffffff18;
+}
+button,
+input,
+textarea,
+select {
+  font: inherit;
+  color: inherit;
+  border: 1px solid #ab94dd40;
+  border-radius: 9px;
+  background: #2d243f;
+  padding: 7px 13px;
+}
+button,
+summary {
+  cursor: pointer;
+}
+button:hover {
+  background: #59417a;
+}
+button:disabled {
+  opacity: 0.32;
+  cursor: default;
+}
+nav button {
+  border: none;
+  border-radius: 0;
+  padding: 10px 3px;
+  background: none;
+  color: #bbb1cc;
+}
+nav .active {
+  box-shadow: inset 0 -2px #cfacff;
+  color: #e9d6ff;
+}
+main {
+  overflow: auto;
+  padding: 12px 32px;
+  flex: 1;
+}
+p {
+  color: #bdb3ce;
+  font-size: 13px;
+}
+.warning {
+  color: #f4d6a6;
+}
+label {
+  margin: 14px 0;
+  font-weight: 500;
+}
+input,
+select,
+textarea {
+  font-weight: 400;
+  width: 73%;
+  margin-left: auto;
+  background: #110e1d;
+  outline-color: #be9bf9;
+  accent-color: #ab86fa;
+}
+input[type='checkbox'] {
+  width: 17px;
+  height: 17px;
+  margin: 0;
+}
+footer {
+  border-top: 1px solid #ffffff18;
+  justify-content: space-between;
+  padding: 14px 32px;
+  color: #e1c6ff;
+}
+#save,
+.chat button:last-child {
+  background: #cdb0ff;
+  color: #26153a;
+  font-weight: 600;
+}
+#notes,
+#history {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  padding: 15px;
+  background: #ffffff08;
+  border-radius: 12px;
+  margin: 14px 0;
+}
+details {
+  margin: 16px 0;
+}
+.chat {
+  background: transparent;
+  padding: 5px;
+}
+form {
+  background: #1c152af7;
+  border-radius: 18px;
+  border: 1px solid #b39adc90;
+  padding: 9px;
+  gap: 5px;
+  height: 56px;
+}
+.chat input {
+  flex: 1;
+  min-width: 0;
+  background: none;
+  border: 0;
+  outline: 0;
+}
+.chat button {
+  background: none;
+  color: #e4cdff;
+  border: 0;
+  font-size: 20px;
+  display: grid;
+  place-items: center;
+  width: 35px;
+  height: 35px;
+  padding: 0;
+}

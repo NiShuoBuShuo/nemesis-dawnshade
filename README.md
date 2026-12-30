@@ -4,9 +4,9 @@
 
 ## 启动
 
-本机可双击 [macOS 安装镜像](release/奈美西斯·曜影-4.0.0-arm64.dmg)，把桌宠拖入右侧「应用程序」，推出镜像后从「应用程序」启动。如果已经从开发目录运行，请先从菜单栏退出旧实例。此镜像适用于 Apple 芯片和 macOS 13 及以上版本。
+从 [GitHub Releases 下载 macOS 安装镜像和校验文件](https://github.com/NiShuoBuShuo/nemesis-dawnshade/releases/latest)。双击打开 DMG，把桌宠拖入右侧「应用程序」，推出镜像后从「应用程序」启动。如果已经从开发目录运行，请先从菜单栏退出旧实例。此镜像适用于 Apple 芯片和 macOS 13 及以上版本。
 
-本机双击 [奈美西斯·曜影.app](release/奈美西斯·曜影.app)。角色出现在主屏幕右下方，菜单栏头像可以控制显示、隐藏与退出。当前构建用于 Apple 芯片 Mac，使用本地签名，未做发行公证。应用包不提交 Git。
+本地构建后也可双击 `release/奈美西斯·曜影.app`。角色出现在主屏幕右下方，菜单栏头像可以控制显示、隐藏与退出。当前构建用于 Apple 芯片 Mac，使用本地签名，未做发行公证。应用包不提交 Git。
 
 从源码启动需 Node.js 22.12+ 和 npm。首次在项目根目录执行 `npm ci && npm start`，需联网下载 Electron。日后用 `npm start`。Windows 可分行执行上述命令，使用系统托盘菜单。当前在 macOS 测试，Windows 未实测。
 

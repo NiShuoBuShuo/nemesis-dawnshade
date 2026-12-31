@@ -306,3 +306,91 @@ test('思考模式参数下发、DeepSeek官方thinking协议、不兼容降级�
   assert.equal(bodies[3].reasoning_effort, 'high')
   assert.equal(bodies[3].max_tokens, 4096)
 })
+test('迷你小管家 ToolRegistry、提醒调度与两步工具调用循环', async (t) => {
+  const {
+    ToolRegistry,
+    ReminderManager,
+    formatLocalWeatherBubble,
+  } = require('../dist/miniAgent')
+  const rm = new ReminderManager(path.join(temp(t), 'reminders.json'))
+  const item = rm.add(10, '喝水', 1000)
+  assert.equal(rm.popDue(5000).length, 0)
+  assert.equal(rm.popDue(item.dueAt).length, 1)
+  assert.match(
+    formatLocalWeatherBubble({
+      city: '大阪',
+      country: '日本',
+      tempC: 11,
+      feelsLikeC: 10,
+      condition: '小雨',
+      isRainy: true,
+      minC: 8,
+      maxC: 14,
+      rainProb: 75,
+      windKmh: 12,
+    }),
+    /带.*伞/,
+  )
+  const reg = new ToolRegistry()
+  reg.register({
+    name: 'mock_weather',
+    description: 'mock',
+    parameters: { type: 'object', properties: { city: { type: 'string' } } },
+    execute: async (args) => `${args.city} 晴 18°C`,
+  })
+  const ai = new AIService(path.join(temp(t), 'notes'))
+  let step = 0
+  t.mock.method(global, 'fetch', async (_, req) => {
+    const body = JSON.parse(req.body)
+    step++
+    if (step === 1) {
+      assert.equal(body.tools[0].function.name, 'mock_weather')
+      return Response.json({
+        choices: [
+          {
+            message: {
+              content: '',
+              tool_calls: [
+                {
+                  id: 'call_1',
+                  type: 'function',
+                  function: {
+                    name: 'mock_weather',
+                    arguments: '{"city":"大阪"}',
+                  },
+                },
+              ],
+            },
+          },
+        ],
+      })
+    }
+    const toolMsg = body.messages.find((m) => m.role === 'tool')
+    assert.equal(toolMsg.content, '大阪 晴 18°C')
+    return Response.json({
+      choices: [
+        {
+          message: {
+            content: JSON.stringify({
+              reply: '大阪现在晴朗 18°C 哦。',
+              action: 'happy',
+            }),
+          },
+        },
+      ],
+    })
+  })
+  const turn = await ai.ask(
+    { ...defaults, agentTools: true },
+    'k',
+    '大阪天气怎么样',
+    new AbortController().signal,
+    'chat',
+    '',
+    '',
+    reg,
+  )
+  assert.equal(step, 2)
+  assert.equal(turn.reply, '大阪现在晴朗 18°C 哦。')
+  assert.equal(turn.action, 'happy')
+})

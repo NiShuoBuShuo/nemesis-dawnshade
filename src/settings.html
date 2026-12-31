@@ -56,6 +56,10 @@
         下发，不支持该参数的接口会自动兼容降级；开启中/深度思考时建议把最大输出
         Token 调至 2048–4096。
       </p>
+      <label><input type="checkbox" id="agentTools" />启用迷你小管家（天气查询 / 联网速查 / 一句话定时提醒）</label>
+      <label><input type="checkbox" id="weatherBrief" />每日定时播报天气</label>
+      <label>默认天气城市<input id="weatherCity" placeholder="例如 大阪、北京、上海" /></label>
+      <label>每日播报时间<input id="weatherTime" type="time" /></label>
       <label
         >API Key<input
           id="secret"

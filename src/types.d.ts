@@ -64,6 +64,10 @@ type Companion = {
   thinking: 'auto' | 'off' | 'low' | 'medium' | 'high'
   replyStyle: 'short' | 'normal' | 'detailed'
   maxTokens: number
+  agentTools: boolean
+  weatherBrief: boolean
+  weatherCity: string
+  weatherTime: string
   engine: string
   endpoint: string
   reference: string

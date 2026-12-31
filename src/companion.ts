@@ -13,6 +13,12 @@ import { setTimeout as delay } from 'node:timers/promises'
 import { AIService, defaults, persona, validateUrl } from './aiService'
 import { VoiceService } from './voiceService'
 import {
+  ReminderManager,
+  createPetTools,
+  fetchWeather,
+  formatLocalWeatherBubble,
+} from './miniAgent'
+import {
   foreground,
   guardedCapture,
   primaryJPEG,
@@ -36,12 +42,21 @@ export function companion(
   const ai = new AIService(
     smoke ? '' : join(app.getPath('userData'), 'ai-memory.json'),
   )
+  const reminders = new ReminderManager(
+    smoke ? '' : join(app.getPath('userData'), 'reminders.json'),
+  )
   const voice = new VoiceService(join(__dirname, '../assets/voice_clips'))
   let c = { ...defaults },
     cipher = '',
     job: AbortController | undefined,
     chat: BrowserWindow | undefined,
-    settings: BrowserWindow | undefined
+    settings: BrowserWindow | undefined,
+    schedulerTimer: NodeJS.Timeout | undefined,
+    lastBriefDate = ''
+  const tools = createPetTools({
+    getDefaultCity: () => c.weatherCity || '大阪',
+    reminders,
+  })
   if (!smoke)
     try {
       const saved = JSON.parse(readFileSync(file, 'utf8'))
@@ -151,9 +166,92 @@ export function companion(
       join(__dirname, small ? '../src/chat.html' : '../src/settings.html'),
     )
   }
+  async function reportWeather(manual = false) {
+    const city = (c.weatherCity || '大阪').trim()
+    if (manual) {
+      win.showInactive()
+      send({ kind: 'thinking' })
+    }
+    try {
+      const w = await fetchWeather(city)
+      const fallback = formatLocalWeatherBubble(w)
+      if (c.enabled && (cipher || local(c))) {
+        const prompt =
+          `请根据以下实时天气数据，用奈美西斯温柔简短的口吻向我播报（1-2句话）：` +
+          `${w.city}当前${w.condition} ${w.tempC}°C，今日${w.minC}~${w.maxC}°C，降雨概率${w.rainProb}%${w.isRainy ? '（提醒带伞）' : ''}。`
+        const turn = await ai.ask(
+          c,
+          key(),
+          prompt,
+          new AbortController().signal,
+          'event',
+        )
+        win.showInactive()
+        send({
+          kind: 'answer',
+          turn: { ...turn, action: 'alert_focus' },
+        })
+        return
+      }
+      win.showInactive()
+      send({
+        kind: 'answer',
+        turn: {
+          reply: fallback,
+          action: 'alert_focus',
+          particles: 'white_petal',
+          vfx: 'none',
+          command: 'none',
+          mood_delta: 0,
+          memory_note: '',
+        },
+      })
+    } catch (err) {
+      if (manual)
+        notice(
+          err instanceof Error
+            ? err.message
+            : '暂时查不到天气，请稍后再试。',
+        )
+    }
+  }
+  if (!smoke) {
+    schedulerTimer = setInterval(() => {
+      const due = reminders.popDue()
+      if (due.length) {
+        win.showInactive()
+        const msg = due.map((d) => d.message).join('；')
+        send({
+          kind: 'answer',
+          turn: {
+            reply: `提醒时间到啦：${msg}`,
+            action: 'alert_focus',
+            particles: 'violet_sparkle',
+            vfx: 'none',
+            command: 'none',
+            mood_delta: 0,
+            memory_note: '',
+          },
+        })
+      }
+      if (c.weatherBrief && /^\d{2}:\d{2}$/.test(c.weatherTime || '')) {
+        const now = new Date()
+        const today = `${now.getFullYear()}-${now.getMonth() + 1}-${now.getDate()}`
+        const hhmm =
+          String(now.getHours()).padStart(2, '0') +
+          ':' +
+          String(now.getMinutes()).padStart(2, '0')
+        if (hhmm === c.weatherTime && lastBriefDate !== today) {
+          lastBriefDate = today
+          void reportWeather(false)
+        }
+      }
+    }, 15000)
+  }
   function menus(): MenuItemConstructorOptions[] {
     return [
       { label: '与曜影对话    ⇧⌘N', click: () => panel('chat') },
+      { label: '☀  播报当前天气', click: () => void reportWeather(true) },
       {
         label: '智能模式',
         type: 'checkbox',
@@ -229,7 +327,16 @@ export function companion(
         }
       }
       signal.throwIfAborted()
-      const turn = await ai.ask(c, key(), text, signal, mode, title, image)
+      const turn = await ai.ask(
+        c,
+        key(),
+        text,
+        signal,
+        mode,
+        title,
+        image,
+        mode === 'chat' ? tools : undefined,
+      )
       if (signal.aborted) return
       if (mode === 'event') return turn
       if (turn.command !== 'none') command(turn.command)
@@ -261,6 +368,10 @@ export function companion(
   })
   ipcMain.handle('request', async (e, method, data) => {
     if (e.sender === win.webContents) {
+      if (method === 'dress') {
+        choose(data)
+        return closet()
+      }
       if (method === 'stopVoice') {
         voice.stop()
         return
@@ -367,6 +478,10 @@ export function companion(
   if (!smoke)
     globalShortcut.register('CommandOrControl+Shift+N', () => panel('chat'))
   function dispose() {
+    if (schedulerTimer) {
+      clearInterval(schedulerTimer)
+      schedulerTimer = undefined
+    }
     job?.abort()
     job = undefined
     voice.stop()

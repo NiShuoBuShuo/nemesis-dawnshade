@@ -53,7 +53,7 @@ if (!smoke)
   try {
     const saved = JSON.parse(readFileSync(prefs, 'utf8'))
     options.outfit = saved.outfit ?? options.outfit
-    options.accessory = saved.accessory ?? options.accessory
+    options.accessory = 'none'
     if ([160, 220, 300].includes(saved.size)) options.size = saved.size
     for (const key of ['roam', 'top', 'pass'] as const)
       if (typeof saved[key] === 'boolean') options[key] = saved[key]
@@ -243,9 +243,9 @@ function refreshOutfits(initial = false) {
   else apply(look)
 }
 function choose(look: Partial<Look>) {
-  const next = selection(outfits, { ...closet().look, ...look })
-  if (next.outfit !== options.outfit || next.accessory !== options.accessory)
-    apply(next)
+  const next = selection(outfits, { ...closet().look, ...look, accessory: 'none' })
+  if (next.outfit !== options.outfit || options.accessory !== 'none')
+    apply({ ...next, accessory: 'none' })
 }
 function watchOutfits() {
   if (smoke || quitting) return
@@ -294,14 +294,6 @@ function closetMenu(): MenuItemConstructorOptions {
   return {
     label: '曜影衣柜',
     submenu: [
-      { label: '发饰', enabled: false },
-      ...wardrobe.accessories.map((a) => ({
-        label: a.name_cn,
-        type: 'radio' as const,
-        checked: a.id === options.accessory,
-        click: () => choose({ accessory: a.id }),
-      })),
-      { type: 'separator' },
       { label: '时装', enabled: false },
       ...outfits.map((o) => ({
         label: o.name,
@@ -515,10 +507,7 @@ async function runSmoke() {
     !(await js('Number.isFinite(originX)&&Number.isFinite(originY)'))
   )
     throw Error('display reset')
-  choose({ accessory: 'thorn_crown' })
-  await wait(250)
-  if (!(await js("ornament?.id==='thorn_crown'&&images.has(ornament.file)")))
-    throw Error('crown')
+  // Headwear/accessories UI removed; keep outfit selection active.
   await js("dir=-1;change('walk',2200)")
   await expect('walk')
   const seen = new Set<string>()
@@ -570,15 +559,9 @@ async function runSmoke() {
   await wait(250)
   if (partner.state().volume !== 39) throw Error('settings save failed')
   await inspect(
-    "document.querySelector('#wardrobeTab').click();document.querySelectorAll('#accessories button')[2].click()",
+    "document.querySelector('#wardrobeTab').click();document.querySelectorAll('#outfits button')[0].click()",
   )
-  await wait(450)
-  if (
-    options.accessory !== 'gothic_cat_ears' ||
-    !(await js("ornament.id==='gothic_cat_ears'&&images.has(ornament.file)"))
-  )
-    throw Error('wardrobe panel')
-  choose({ accessory: 'none' })
+  await wait(250)
   settings.close()
   await wait(150)
   partner.panel('chat')

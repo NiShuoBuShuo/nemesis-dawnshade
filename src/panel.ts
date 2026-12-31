@@ -120,7 +120,7 @@ async function renderCloset(value: Closet) {
   const canvas = document.querySelector<HTMLCanvasElement>('#wardrobe canvas')!
   const g = canvas.getContext('2d')!
   const base = '../assets/sprites/idle_open.png'
-  const { look, outfits, accessories } = value
+  const { look, outfits } = value
   const outfit = outfits.find((o) => o.id === look.outfit)
   const button = (key: keyof Look, id: string, name: string, icon?: string) => {
     const b = document.createElement('button')
@@ -136,18 +136,6 @@ async function renderCloset(value: Closet) {
     return b
   }
   document
-    .querySelector('#accessories')!
-    .replaceChildren(
-      ...accessories.map((a) =>
-        button(
-          'accessory',
-          a.id,
-          a.name_cn,
-          a.file ? '../assets/' + a.file : base,
-        ),
-      ),
-    )
-  document
     .querySelector('#outfits')!
     .replaceChildren(
       ...outfits.map((o) =>
@@ -159,11 +147,6 @@ async function renderCloset(value: Closet) {
         ),
       ),
     )
-  const at = placement(
-    accessories.find((a) => a.id === look.accessory),
-    'idle',
-    512,
-  )
   const sprite = new Image()
   sprite.src = outfit?.frames['sprites/idle_open.png'] || base
   try {
@@ -172,13 +155,7 @@ async function renderCloset(value: Closet) {
     sprite.src = base
     await sprite.decode()
   }
-  const accessory = new Image()
-  if (at) {
-    accessory.src = '../assets/' + at.file
-    await accessory.decode().catch(() => {})
-  }
   if (generation !== previewGeneration) return
   g.clearRect(0, 0, 512, 512)
   g.drawImage(sprite, 0, 0, 512, 512)
-  if (at && accessory.naturalWidth) drawAccessory(g, accessory, at)
 }

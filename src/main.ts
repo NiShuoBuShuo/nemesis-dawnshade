@@ -45,6 +45,7 @@ const options: Settings = {
   accessory: wardrobe.default_accessory,
   size: config.canvas.default_display_size,
   roam: true,
+  autoDress: true,
   top: true,
   pass: false,
 }
@@ -55,7 +56,7 @@ if (!smoke)
     options.outfit = saved.outfit ?? options.outfit
     options.accessory = 'none'
     if ([160, 220, 300].includes(saved.size)) options.size = saved.size
-    for (const key of ['roam', 'top', 'pass'] as const)
+    for (const key of ['roam', 'autoDress', 'top', 'pass'] as const)
       if (typeof saved[key] === 'boolean') options[key] = saved[key]
   } catch {}
 let hit = false,
@@ -137,7 +138,7 @@ function tick() {
 function menu() {
   const check = (
     label: string,
-    key: 'top' | 'pass' | 'roam',
+    key: 'top' | 'pass' | 'roam' | 'autoDress',
   ): MenuItemConstructorOptions => ({
     label,
     type: 'checkbox',
@@ -176,6 +177,7 @@ function menu() {
       })),
     },
     check('自由巡游', 'roam'),
+    check('自动换装', 'autoDress'),
     check('窗口置顶', 'top'),
     check('鼠标穿透', 'pass'),
     { type: 'separator' },
@@ -302,6 +304,13 @@ function closetMenu(): MenuItemConstructorOptions {
         click: () => choose({ outfit: o.id }),
       })),
       { type: 'separator' },
+      {
+        label: '✦  让她自己换身衣服',
+        click: () => {
+          show()
+          action('auto_dress')
+        },
+      },
       { label: '打开时装目录…', click: () => void shell.openPath(personal) },
       { label: '刷新衣柜', click: () => refreshOutfits() },
     ],

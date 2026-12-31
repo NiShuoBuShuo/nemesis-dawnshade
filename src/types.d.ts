@@ -15,6 +15,7 @@ type Area = { x: number; y: number; width: number; height: number }
 type Settings = Look & {
   size: number
   roam: boolean
+  autoDress: boolean
   top: boolean
   pass: boolean
 }
@@ -35,7 +36,10 @@ type PetEvent =
   | { kind: 'cursor'; x: number; y: number }
   | { kind: 'settings'; options: Settings; closet: Closet }
   | { kind: 'area'; area: Area }
-  | { kind: 'action'; name: 'skill' | 'focus' | 'break' | 'stop' | 'wake' }
+  | {
+      kind: 'action'
+      name: 'skill' | 'focus' | 'break' | 'stop' | 'wake' | 'auto_dress'
+    }
 interface PetAPI {
   listen(callback: (event: PetEvent) => void): void
   move(x: number, y: number): void

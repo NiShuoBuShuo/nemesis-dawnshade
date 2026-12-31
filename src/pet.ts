@@ -588,10 +588,96 @@ function load(file: string) {
   return task
 }
 let wornFrames: Record<string, string> = {}
+let closetCache: Closet | undefined
+let nextAutoDress = 0
+type ChangeRoomState = {
+  target: Outfit
+  started: number
+  side: -1 | 1
+  originX: number
+  boothX: number
+  swapped: boolean
+  rustled: boolean
+  revealed: boolean
+}
+let changing: ChangeRoomState | undefined
 let pruneTextures = false
 let costumeGeneration = 0,
   flashAt = -1000
+function scheduleAutoDress(t: number, initial = false) {
+  nextAutoDress =
+    t + (initial ? random(18 * 60000, 35 * 60000) : random(45 * 60000, 85 * 60000))
+}
+function pickNextAutoOutfit(): Outfit | undefined {
+  const list = closetCache?.outfits.filter((o) => o.id !== currentOutfitId) ?? []
+  if (!list.length) return undefined
+  const hour = new Date().getHours()
+  if (hour >= 22 || hour < 6) {
+    const pj = list.find((o) => o.id === 'cozy_pajamas')
+    if (pj && Math.random() < 0.7) return pj
+    const nightPool = list.filter((o) =>
+      ['cozy_pajamas', 'starlight_dress', 'dawnshade_default'].includes(o.id),
+    )
+    if (nightPool.length) return nightPool[Math.floor(Math.random() * nightPool.length)]
+  } else if (hour >= 6 && hour < 18) {
+    const dayPool = list.filter((o) => o.id !== 'cozy_pajamas')
+    if (dayPool.length) return dayPool[Math.floor(Math.random() * dayPool.length)]
+  }
+  return list[Math.floor(Math.random() * list.length)]
+}
+function startAutoDress() {
+  if (changing || press || focusing) return
+  const target = pickNextAutoOutfit()
+  if (!target) return
+  const offset = Math.round(opt.size * 0.72)
+  const side: -1 | 1 =
+    x + offset + opt.size * 0.56 <= area.x + area.width ? 1 : -1
+  const boothX = clamp(
+    x + side * offset,
+    left() + opt.size * 0.1,
+    right() - opt.size * 0.1,
+  )
+  y = ground()
+  changing = {
+    target,
+    started: performance.now(),
+    side,
+    originX: x,
+    boothX,
+    swapped: false,
+    rustled: false,
+    revealed: false,
+  }
+  const preload = [
+    target.frames['sprites/idle_open.png'],
+    target.frames['sprites/happy.png'],
+  ].filter(Boolean)
+  void Promise.all(preload.map((f) => load(f).catch(() => {})))
+  void line(
+    target.id === 'cozy_pajamas'
+      ? '有点晚了，我去小房间换上舒服的睡衣哦～'
+      : pick([
+          '我去小房间换身衣服，稍微等我一下哦～',
+          '突然想换一套穿搭，我去试衣间一下下～',
+          '稍等我几秒，去换件合心情的衣服就出来！',
+        ]),
+    1800,
+  )
+}
+function abortAutoDress(keepCurrent = false) {
+  if (!changing) return
+  const c = changing
+  changing = undefined
+  x = clamp(c.originX, left(), right())
+  if (!keepCurrent && !c.swapped) {
+    pruneTextures = true
+    wornFrames = c.target.frames
+    currentOutfitId = c.target.id
+    void api.request('dress', { outfit: c.target.id })
+  }
+}
 async function dress(value: Closet, celebrate: boolean) {
+  closetCache = value
   const generation = ++costumeGeneration
   const nextOutfit = value.outfits.find((o) => o.id === value.look.outfit)
   const next = nextOutfit?.frames ?? {}
@@ -912,6 +998,7 @@ function pointer(px: number, py: number) {
 }
 window.onpointerdown = (e) => {
   if (e.target === star || !hit || opt.pass) return
+  if (changing) abortAutoDress()
   cursor = { x: e.screenX, y: e.screenY }
   updateHit()
   if (!hit) return
@@ -974,6 +1061,61 @@ window.oncontextmenu = (e) => {
 }
 function advance(t: number, dt: number) {
   const s = config.states
+  if (changing) {
+    const elapsed = t - changing.started
+    if (elapsed >= 550 && elapsed < 1100) {
+      const u = clamp((elapsed - 550) / 550, 0, 1)
+      x = changing.originX + (changing.boothX - changing.originX) * u
+    } else if (elapsed >= 1100 && elapsed < 2420) {
+      x = changing.boothX
+      if (elapsed >= 1350 && !changing.swapped) {
+        changing.swapped = true
+        pruneTextures = true
+        wornFrames = changing.target.frames
+        currentOutfitId = changing.target.id
+        const rest = Object.values(wornFrames).filter((f) => !images.has(f))
+        if (rest.length)
+          void Promise.all(rest.map((f) => load(f).catch(() => {})))
+        void api.request('dress', { outfit: changing.target.id })
+      }
+      if (elapsed >= 1500 && !changing.rustled) {
+        changing.rustled = true
+        void line('窸窸窣窣……', 850)
+        for (let i = 0; i < 10; i++)
+          particles.push({
+            t: t + random(0, 380),
+            dx: random(-0.28, 0.28),
+            dy: random(0.72, 1.08),
+            kind: i % 2 ? 'white_petal' : 'violet_sparkle',
+          })
+      }
+    } else if (elapsed >= 2420 && elapsed < 3350) {
+      const u = clamp((elapsed - 2420) / 580, 0, 1)
+      x = changing.boothX + (changing.originX - changing.boothX) * u
+      if (!changing.revealed) {
+        changing.revealed = true
+        flashAt = t
+        for (let i = 0; i < 18; i++)
+          particles.push({
+            t: t + random(0, 260),
+            dx: random(-0.55, 0.55),
+            dy: random(0.36, 0.96),
+            kind: i % 2 ? 'white_petal' : 'violet_sparkle',
+          })
+        const lines = currentTheme().dress
+        void line(
+          pick(lines?.length ? lines : ['换好啦！这样感觉怎么样？']),
+          3400,
+        )
+      }
+    } else if (elapsed >= 3350) {
+      x = changing.originX
+      changing = undefined
+      scheduleAutoDress(t)
+      change('happy', 1400)
+    }
+    return
+  }
   if (press) {
     if (pose !== 'drag' && t - press.time > 250) {
       change('drag')
@@ -1022,6 +1164,16 @@ function advance(t: number, dt: number) {
   }
   if (until && t >= until) change('idle')
   if (focusing || rest) return
+  if (
+    opt.autoDress &&
+    pose === 'idle' &&
+    t >= nextAutoDress &&
+    t - lastInteraction > 15000
+  ) {
+    scheduleAutoDress(t)
+    startAutoDress()
+    return
+  }
   if (
     (pose === 'idle' || pose === 'walk') &&
     t - lastInteraction >= s.sleep.idle_timeout_sec * 1000
@@ -1294,13 +1446,113 @@ function updateHit() {
     api.hit(hit)
   }
 }
+function drawFittingBooth(
+  bx: number,
+  by: number,
+  size: number,
+  alpha: number,
+  curtainClose: number,
+  shake: number,
+  backLayer: boolean,
+) {
+  const w = size * 0.82
+  const h = size * 1.06
+  const archR = w * 0.5
+  const bodyTop = -h + archR * 0.62
+  ctx.save()
+  ctx.globalAlpha = alpha
+  ctx.translate(bx + shake, by)
+  if (backLayer) {
+    ctx.beginPath()
+    ctx.moveTo(-w / 2, 0)
+    ctx.lineTo(-w / 2, bodyTop)
+    ctx.quadraticCurveTo(0, -h - archR * 0.28, w / 2, bodyTop)
+    ctx.lineTo(w / 2, 0)
+    ctx.closePath()
+    const bg = ctx.createLinearGradient(0, -h, 0, 0)
+    bg.addColorStop(0, 'rgba(34, 24, 58, 0.94)')
+    bg.addColorStop(0.55, 'rgba(48, 34, 78, 0.92)')
+    bg.addColorStop(1, 'rgba(26, 19, 44, 0.96)')
+    ctx.fillStyle = bg
+    ctx.fill()
+    const lamp = ctx.createRadialGradient(
+      0,
+      bodyTop + 16,
+      2,
+      0,
+      bodyTop + 32,
+      w * 0.65,
+    )
+    lamp.addColorStop(0, 'rgba(255, 236, 185, 0.55)')
+    lamp.addColorStop(1, 'rgba(255, 236, 185, 0)')
+    ctx.fillStyle = lamp
+    ctx.fill()
+    ctx.fillStyle = '#3b2b52'
+    ctx.fillRect(-w / 2 - 4, -5, w + 8, 7)
+    ctx.strokeStyle = 'rgba(244, 228, 193, 0.6)'
+    ctx.lineWidth = 1.2
+    ctx.strokeRect(-w / 2 - 4, -5, w + 8, 7)
+  } else {
+    ctx.save()
+    ctx.beginPath()
+    ctx.moveTo(-w / 2, 0)
+    ctx.lineTo(-w / 2, bodyTop)
+    ctx.quadraticCurveTo(0, -h - archR * 0.28, w / 2, bodyTop)
+    ctx.lineTo(w / 2, 0)
+    ctx.closePath()
+    ctx.clip()
+    const panelW = w * (0.14 + 0.38 * curtainClose)
+    for (const side of [-1, 1] as const) {
+      const x0 = side === -1 ? -w / 2 : w / 2 - panelW
+      const grad = ctx.createLinearGradient(x0, 0, x0 + panelW, 0)
+      grad.addColorStop(0, '#3a225c')
+      grad.addColorStop(0.5, '#59368a')
+      grad.addColorStop(1, '#311b4f')
+      ctx.fillStyle = grad
+      ctx.fillRect(x0, -h - 14, panelW, h + 16)
+      ctx.strokeStyle = 'rgba(216, 180, 254, 0.22)'
+      ctx.lineWidth = 1.2
+      for (let i = 1; i <= 3; i++) {
+        const px = x0 + (panelW * i) / 4
+        ctx.beginPath()
+        ctx.moveTo(px, -h - 10)
+        ctx.lineTo(px, 0)
+        ctx.stroke()
+      }
+      const edge = side === -1 ? x0 + panelW - 1.5 : x0 + 1.5
+      ctx.strokeStyle = 'rgba(244, 228, 193, 0.85)'
+      ctx.lineWidth = 2
+      ctx.beginPath()
+      ctx.moveTo(edge, -h - 10)
+      ctx.lineTo(edge, 0)
+      ctx.stroke()
+    }
+    ctx.restore()
+    ctx.strokeStyle = '#f4e4c1'
+    ctx.lineWidth = 2.4
+    ctx.shadowBlur = 10
+    ctx.shadowColor = 'rgba(167, 139, 250, 0.75)'
+    ctx.beginPath()
+    ctx.moveTo(-w / 2, 0)
+    ctx.lineTo(-w / 2, bodyTop)
+    ctx.quadraticCurveTo(0, -h - archR * 0.28, w / 2, bodyTop)
+    ctx.lineTo(w / 2, 0)
+    ctx.stroke()
+    ctx.fillStyle = '#fde68a'
+    ctx.font = '14px serif'
+    ctx.textAlign = 'center'
+    ctx.fillText('✦', 0, -h - archR * 0.14)
+  }
+  ctx.restore()
+}
 function draw(t: number) {
   const size = opt.size,
     s = config.states,
     a = t - started,
     theme = currentTheme()
+  const anchorX = changing ? changing.originX : x
   const ox = Math.round(
-    clamp(x - innerWidth / 2, area.x, area.x + area.width - innerWidth),
+    clamp(anchorX - innerWidth / 2, area.x, area.x + area.width - innerWidth),
   )
   const oy = Math.round(
     clamp(y - size - 132, area.y, area.y + area.height - innerHeight),
@@ -1322,11 +1574,61 @@ function draw(t: number) {
   }
   ctx.setTransform(d, 0, 0, d, 0, 0)
   ctx.clearRect(0, 0, innerWidth, innerHeight)
+  let boothAlpha = 0,
+    curtainClose = 0,
+    boothShake = 0,
+    hideChar = false
+  if (changing) {
+    const elapsed = t - changing.started
+    boothAlpha =
+      elapsed < 420
+        ? clamp(elapsed / 420, 0, 1)
+        : elapsed > 2950
+          ? 1 - clamp((elapsed - 2950) / 400, 0, 1)
+          : 1
+    curtainClose =
+      elapsed < 1050
+        ? 0
+        : elapsed < 1300
+          ? clamp((elapsed - 1050) / 250, 0, 1)
+          : elapsed < 2250
+            ? 1
+            : elapsed < 2530
+              ? 1 - clamp((elapsed - 2250) / 280, 0, 1)
+              : 0
+    if (elapsed >= 1380 && elapsed < 2180)
+      boothShake = Math.sin((elapsed - 1380) * 0.028) * 3.2
+    hideChar = curtainClose > 0.82
+    drawFittingBooth(
+      changing.boothX - ox,
+      cy + 2,
+      size,
+      boothAlpha,
+      curtainClose,
+      boothShake,
+      true,
+    )
+  }
   let file = s[pose].frames[0],
     lift = 0,
     angle = 0,
     sx = 1,
     sy = 1
+  if (changing) {
+    const elapsed = t - changing.started
+    if (elapsed >= 550 && elapsed < 1100) {
+      file = walkFrame(s.walk, elapsed)
+      sx = changing.side
+      lift = 2.2 * Math.abs(wave(elapsed, s.walk.motion.period_ms))
+    } else if (elapsed >= 2420 && elapsed < 3000) {
+      file = walkFrame(s.walk, elapsed)
+      sx = -changing.side
+      lift = 4 * Math.abs(wave(elapsed, 420))
+    } else if (elapsed >= 3000) {
+      file = s.happy.frames[0]
+      lift = 6 * Math.abs(wave(elapsed, 500))
+    }
+  } else
   switch (pose) {
     case 'shy_pout':
     case 'poke_face': {
@@ -1418,7 +1720,7 @@ function draw(t: number) {
         wave(a, s.alert_focus.motion.period_ms)
       angle = 1.8 * wave(a, 2400)
   }
-  if (pose === 'skill_canopy' || focusing || t < ringUntil) {
+  if (!changing && (pose === 'skill_canopy' || focusing || t < ringUntil)) {
     const r = config.vfx.thorns_ring
     const width =
       size *
@@ -1449,7 +1751,7 @@ function draw(t: number) {
   file = dressedFrame(file, wornFrames, (url) => images.has(url))
   const spriteImg =
     images.get(file) ?? images.get(config.states.idle.frames[0])
-  if (spriteImg) ctx.drawImage(spriteImg, 0, 0, size, size)
+  if (!hideChar && spriteImg) ctx.drawImage(spriteImg, 0, 0, size, size)
   if (t - flashAt < 650) {
     ctx.save()
     const glow = ctx.createRadialGradient(
@@ -1496,6 +1798,16 @@ function draw(t: number) {
   }
   updateHit()
   ctx.restore()
+  if (changing)
+    drawFittingBooth(
+      changing.boothX - ox,
+      cy + 2,
+      size,
+      boothAlpha,
+      curtainClose,
+      boothShake,
+      false,
+    )
   effects(t, cx, cy, size)
   bubble.classList.toggle('visible', t < shownUntil)
   if (t < shownUntil) {
@@ -1515,7 +1827,8 @@ let last = 0
 function frame(t: number) {
   if (
     !document.hidden &&
-    t - last >= ((pose === 'idle' || pose === 'sleep') && !press ? 30 : 14)
+    t - last >=
+      ((pose === 'idle' || pose === 'sleep') && !press && !changing ? 30 : 14)
   ) {
     advance(t, Math.min(0.08, (t - last) / 1000))
     draw(t)
@@ -1539,6 +1852,7 @@ api.listen(async (e) => {
     }))
       bubble.style.setProperty('--' + name, value)
     const firstFrame = config.states.idle.frames[0]
+    closetCache = e.closet
     currentOutfitId = e.closet.look.outfit
     const activeOutfit = e.closet.outfits.find(
       (o) => o.id === e.closet.look.outfit,
@@ -1551,6 +1865,7 @@ api.listen(async (e) => {
     x = right() - 36
     y = ground()
     interact()
+    scheduleAutoDress(performance.now(), true)
     change('idle')
     greet()
     draw(performance.now())
@@ -1595,9 +1910,15 @@ api.listen(async (e) => {
   } else if (e.kind === 'settings') {
     const old = opt
     opt = e.options
-    const changed = old.outfit !== opt.outfit
+    const isAutoSync = changing && opt.outfit === changing.target.id
+    if (changing && !isAutoSync && old.outfit !== opt.outfit)
+      abortAutoDress(true)
+    const changed = old.outfit !== opt.outfit && !isAutoSync
     void dress(e.closet, changed)
+    if (!old.autoDress && opt.autoDress)
+      scheduleAutoDress(performance.now(), true)
     if (old.size !== opt.size || (!old.pass && opt.pass && press)) {
+      abortAutoDress()
       press = undefined
       if (pose === 'drag' || pose === 'fall_glide') change('idle')
       y = ground()
@@ -1606,6 +1927,12 @@ api.listen(async (e) => {
     if (pose === 'walk' && !opt.roam) change('idle')
   } else {
     interact()
+    if (e.name === 'auto_dress') {
+      if (pose === 'sleep') change('idle')
+      startAutoDress()
+      return
+    }
+    if (changing) abortAutoDress()
     if (e.name === 'break') {
       focusing = false
       rest = true
